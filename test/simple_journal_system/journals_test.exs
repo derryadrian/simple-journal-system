@@ -5,19 +5,18 @@ defmodule SimpleJournalSystem.JournalsTest do
   alias SimpleJournalSystem.Journals
   alias SimpleJournalSystem.Journals.Journal
   alias SimpleJournalSystem.Accounts
-  alias SimpleJournalSystem.Accounts.User
-  alias SimpleJournalSystem.Accounts.UserGroup
   alias SimpleJournalSystem.Accounts.Roles
 
-  @tag :journals
   describe "Journals context" do
+    @describetag :journals
+
     setup do
       journals = Repo.all(Journal)
       {:ok, journals: journals}
     end
 
     @tag :list
-    test "list_journals returns all journals", %{journals: journals} do
+    test "list_journals returns all journals", %{journals: _journals} do
       result = Journals.list_journals()
       assert length(result) >= 2
       assert Enum.any?(result, &(&1.path == "ojs"))
@@ -25,7 +24,7 @@ defmodule SimpleJournalSystem.JournalsTest do
     end
 
     @tag :list
-    test "list_enabled_journals returns only enabled", %{journals: journals} do
+    test "list_enabled_journals returns only enabled", %{journals: _journals} do
       enabled = Journals.list_enabled_journals()
       assert Enum.all?(enabled, &(&1.enabled == 1))
     end

@@ -4,7 +4,6 @@ defmodule SimpleJournalSystem.AccountsTest do
   alias SimpleJournalSystem.Accounts
   alias SimpleJournalSystem.Accounts.User
   alias SimpleJournalSystem.Accounts.UserGroup
-  alias SimpleJournalSystem.Accounts.UserUserGroup
   alias SimpleJournalSystem.Accounts.Roles
   alias SimpleJournalSystem.Journals.Journal
   alias SimpleJournalSystem.Repo
@@ -28,7 +27,7 @@ defmodule SimpleJournalSystem.AccountsTest do
     end
 
     @tag :auth
-    test "returns nil for non-existent email", %{user: user} do
+    test "returns nil for non-existent email" do
       refute Accounts.get_user_by_email_and_password("nonexistent@example.com", "password123")
     end
 
@@ -62,7 +61,7 @@ defmodule SimpleJournalSystem.AccountsTest do
 
   describe "SHA1 legacy password fallback" do
     @tag :auth
-    test "logs in user with SHA1 legacy password", %{user: user} do
+    test "logs in user with SHA1 legacy password" do
       # Create user with legacy SHA1 password
       {:ok, user} =
         Accounts.register_user(%{
@@ -88,7 +87,7 @@ defmodule SimpleJournalSystem.AccountsTest do
     end
 
     @tag :auth
-    test "logs in user with plain SHA1 password", %{user: user} do
+    test "logs in user with plain SHA1 password" do
       {:ok, user} =
         Accounts.register_user(%{
           username: "plainsha1#{System.unique_integer()}",
@@ -108,7 +107,7 @@ defmodule SimpleJournalSystem.AccountsTest do
     end
 
     @tag :auth
-    test "logs in user with SHA256 legacy password", %{user: user} do
+    test "logs in user with SHA256 legacy password" do
       {:ok, user} =
         Accounts.register_user(%{
           username: "sha256#{System.unique_integer()}",
@@ -323,7 +322,7 @@ defmodule SimpleJournalSystem.AccountsTest do
     @tag :groups
     test "create_user_group allows several groups with the same role in one journal (as in OJS)",
          %{journal: journal} do
-      {:ok, group1} =
+      {:ok, _group1} =
         Accounts.create_user_group(%{
           context_id: journal.journal_id,
           role_id: Roles.editor(),
@@ -489,10 +488,8 @@ defmodule SimpleJournalSystem.AccountsTest do
 
     @tag :enrollment
     test "list_user_roles across journals", %{
-      author_group: author_group,
-      editor_group: editor_group,
-      journal: journal
-    } do
+  author_group: author_group
+} do
       user = user_fixture()
       Accounts.enroll_user(user.user_id, author_group.user_group_id, user.user_id)
 

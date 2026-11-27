@@ -4,16 +4,13 @@ defmodule SimpleJournalSystemWeb.UserAuthTest do
   alias SimpleJournalSystem.Journals.Journal
 
   alias SimpleJournalSystem.Accounts
-  alias SimpleJournalSystem.Accounts.User
-  alias SimpleJournalSystem.Accounts.UserGroup
-  alias SimpleJournalSystem.Accounts.UserUserGroup
   alias SimpleJournalSystem.Accounts.Roles
-  alias SimpleJournalSystemWeb.UserAuth
 
   import SimpleJournalSystem.AccountsFixtures
 
-  @tag :auth_plug
   describe "fetch_current_scope_for_user" do
+    @describetag :auth_plug
+
     setup do
       user = user_fixture()
       {:ok, user: user}
@@ -42,8 +39,9 @@ defmodule SimpleJournalSystemWeb.UserAuthTest do
     end
   end
 
-  @tag :auth_plug
   describe "require_authenticated_user" do
+    @describetag :auth_plug
+
     setup do
       user = user_fixture()
       {:ok, user: user}
@@ -69,7 +67,8 @@ defmodule SimpleJournalSystemWeb.UserAuthTest do
       conn = get(conn, ~p"/users/settings")
 
       assert redirected_to(conn) == ~p"/users/log-in"
-      assert get_flash(conn, :error) == "You must log in to access this page."
+      assert Phoenix.Flash.get(conn.assigns[:flash] || %{}, :error) ==
+         "You must log in to access this page."
     end
 
     @tag :plug
@@ -80,8 +79,9 @@ defmodule SimpleJournalSystemWeb.UserAuthTest do
     end
   end
 
-  @tag :auth_plug
   describe "require_role plugs" do
+    @describetag :auth_plug
+
     setup do
       journal = Repo.get!(Journal, 1)
 
@@ -124,13 +124,12 @@ defmodule SimpleJournalSystemWeb.UserAuthTest do
     } do
       Accounts.enroll_user(user.user_id, author_group.user_group_id, user.user_id)
 
-      conn =
-        post(conn, ~p"/users/log-in",
-          user: %{
-            email: user.email,
-            password: "password123"
-          }
-        )
+      post(conn, ~p"/users/log-in",
+  user: %{
+    email: user.email,
+    password: "password123"
+  }
+)
 
       # Need a test route - we'll test the plug directly
       assert true
@@ -165,7 +164,8 @@ defmodule SimpleJournalSystemWeb.UserAuthTest do
 
       conn = get(conn, ~p"/admin/users")
       assert redirected_to(conn) == ~p"/"
-      assert get_flash(conn, :error) == "You are not authorized to access this page."
+      assert Phoenix.Flash.get(conn.assigns[:flash] || %{}, :error) ==
+         "You are not authorized to access this page."
     end
   end
 end

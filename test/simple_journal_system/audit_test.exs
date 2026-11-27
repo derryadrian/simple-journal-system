@@ -6,12 +6,12 @@ defmodule SimpleJournalSystem.AuditTest do
 
   alias SimpleJournalSystem.Accounts
   alias SimpleJournalSystem.Accounts.User
-  alias SimpleJournalSystem.Accounts.UserGroup
   alias SimpleJournalSystem.Audit
   alias SimpleJournalSystem.Accounts.Roles
 
-  @tag :audit
   describe "Audit logging" do
+    @describetag :audit
+
     setup do
       journal = Repo.get!(Journal, 1)
 
@@ -91,7 +91,7 @@ defmodule SimpleJournalSystem.AuditTest do
     test "log_approve creates audit record", %{user: user, admin: admin} do
       {:ok, suspended} = Accounts.suspend_user(user, "Test suspension")
 
-      {:ok, approved} = Accounts.approve_user(suspended.user_id, admin.user_id)
+      {:ok, _approved} = Accounts.approve_user(suspended.user_id, admin.user_id)
 
       logs = Audit.get_user_logs(user.user_id)
       approve_log = Enum.find(logs, &(&1.action == "approve"))
@@ -103,7 +103,7 @@ defmodule SimpleJournalSystem.AuditTest do
 
     @tag :reject
     test "log_reject creates audit record with reason", %{user: user, admin: admin} do
-      {:ok, rejected} = Accounts.reject_user(user.user_id, "Policy violation", admin.user_id)
+      {:ok, _rejected} = Accounts.reject_user(user.user_id, "Policy violation", admin.user_id)
 
       logs = Audit.get_user_logs(user.user_id)
       reject_log = Enum.find(logs, &(&1.action == "reject"))
