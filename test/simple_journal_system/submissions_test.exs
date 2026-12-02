@@ -3,7 +3,14 @@ defmodule SimpleJournalSystem.SubmissionsTest do
 
   import SimpleJournalSystem.SubmissionsFixtures
   import Ecto.Query
-  import SimpleJournalSystem.AccountsFixtures, only: [author_fixture: 1, user_fixture: 0]
+
+  import SimpleJournalSystem.AccountsFixtures,
+    only: [
+      author_fixture: 1,
+      user_fixture: 0,
+      journal_manager_fixture: 1,
+      sub_editor_fixture: 1
+    ]
 
   alias SimpleJournalSystem.Ojs.SubmissionStatus
   alias SimpleJournalSystem.Repo
@@ -15,6 +22,8 @@ defmodule SimpleJournalSystem.SubmissionsTest do
   alias SimpleJournalSystem.Accounts.UserUserGroup
   alias SimpleJournalSystem.Submissions.StageAssignment
   alias SimpleJournalSystem.Submissions.PublicationSetting
+  alias SimpleJournalSystem.Accounts.UserGroupStage
+  alias SimpleJournalSystem.Submissions.SubeditorSubmissionGroup
 
   describe "create_submission/1" do
     test "naskah baru mulai di stage 1, status queued, progress start" do
@@ -64,6 +73,141 @@ defmodule SimpleJournalSystem.SubmissionsTest do
 
       assert Submissions.get_submission!(submission.submission_id).submission_id ==
                submission.submission_id
+    end
+  end
+
+  describe "list_editor_submissions/2" do
+    test "manager hanya mendapat submission jurnalnya pada stage yang diizinkan" do
+      manager = journal_manager_fixture(1)
+
+      membership =
+        Repo.get_by!(UserUserGroup, user_id: manager.user_id)
+
+      {:ok, _stage_access} =
+        %UserGroupStage{}
+        |> UserGroupStage.changeset(%{
+          context_id: 1,
+          user_group_id: membership.user_group_id,
+          stage_id: 1
+        })
+        |> Repo.insert()
+
+      submission = submission_fixture(%{context_id: 1})
+
+      Repo.update_all(
+        from(s in Submission, where: s.submission_id == ^submission.submission_id),
+        set: [
+          date_submitted: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second),
+          submission_progress: ""
+        ]
+      )
+
+      results = Submissions.list_editor_submissions(manager, 1)
+
+      assert submission.submission_id in Enum.map(results, & &1.submission_id)
+    end
+
+    test "manager tidak mendapat submission dari jurnal lain" do
+      manager = journal_manager_fixture(1)
+
+      membership =
+        Repo.get_by!(UserUserGroup, user_id: manager.user_id)
+
+      {:ok, _stage_access} =
+        %UserGroupStage{}
+        |> UserGroupStage.changeset(%{
+          context_id: 1,
+          user_group_id: membership.user_group_id,
+          stage_id: 1
+        })
+        |> Repo.insert()
+
+      other_journal_submission = submission_fixture(%{context_id: 2})
+
+      Repo.update_all(
+        from(s in Submission,
+          where: s.submission_id == ^other_journal_submission.submission_id
+        ),
+        set: [
+          date_submitted: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second),
+          submission_progress: ""
+        ]
+      )
+
+      results = Submissions.list_editor_submissions(manager, 1)
+
+      refute other_journal_submission.submission_id in Enum.map(results, & &1.submission_id)
+    end
+
+    test "sub-editor hanya mendapat submission yang ditugaskan kepadanya" do
+      sub_editor = sub_editor_fixture(1)
+      other_sub_editor = sub_editor_fixture(1)
+
+      submission = submission_fixture(%{context_id: 1})
+
+      Repo.update_all(
+        from(s in Submission, where: s.submission_id == ^submission.submission_id),
+        set: [
+          date_submitted: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second),
+          submission_progress: ""
+        ]
+      )
+
+      membership =
+        Repo.get_by!(UserUserGroup, user_id: sub_editor.user_id)
+
+      other_membership =
+        Repo.get_by!(UserUserGroup, user_id: other_sub_editor.user_id)
+
+      Repo.insert!(%SubeditorSubmissionGroup{
+        context_id: 1,
+        user_id: sub_editor.user_id,
+        user_group_id: membership.user_group_id,
+        assoc_id: submission.submission_id,
+        assoc_type: 1_048_585
+      })
+
+      Repo.insert!(%SubeditorSubmissionGroup{
+        context_id: 1,
+        user_id: other_sub_editor.user_id,
+        user_group_id: other_membership.user_group_id,
+        assoc_id: submission.submission_id,
+        assoc_type: 1_048_585
+      })
+
+      results = Submissions.list_editor_submissions(sub_editor, 1)
+
+      assert submission.submission_id in Enum.map(results, & &1.submission_id)
+    end
+
+    test "sub-editor tidak mendapat submission yang ditugaskan kepada sub-editor lain" do
+      sub_editor = sub_editor_fixture(1)
+      other_sub_editor = sub_editor_fixture(1)
+
+      submission = submission_fixture(%{context_id: 1})
+
+      Repo.update_all(
+        from(s in Submission, where: s.submission_id == ^submission.submission_id),
+        set: [
+          date_submitted: NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second),
+          submission_progress: ""
+        ]
+      )
+
+      other_membership =
+        Repo.get_by!(UserUserGroup, user_id: other_sub_editor.user_id)
+
+      Repo.insert!(%SubeditorSubmissionGroup{
+        context_id: 1,
+        user_id: other_sub_editor.user_id,
+        user_group_id: other_membership.user_group_id,
+        assoc_id: submission.submission_id,
+        assoc_type: 1_048_585
+      })
+
+      results = Submissions.list_editor_submissions(sub_editor, 1)
+
+      refute submission.submission_id in Enum.map(results, & &1.submission_id)
     end
   end
 

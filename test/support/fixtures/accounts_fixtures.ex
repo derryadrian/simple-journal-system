@@ -110,6 +110,13 @@ defmodule SimpleJournalSystem.AccountsFixtures do
   end
 
   @doc """
+  Creates a Sub-editor user for a specific journal.
+  """
+  def sub_editor_fixture(journal_id, attrs \\ %{}) do
+    role_user_fixture(journal_id, Roles.sub_editor(), 0, attrs)
+  end
+
+  @doc """
   Creates a Reviewer user for a specific journal.
   """
   def reviewer_fixture(journal_id, attrs \\ %{}) do

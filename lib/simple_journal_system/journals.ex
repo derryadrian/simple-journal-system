@@ -5,6 +5,8 @@ defmodule SimpleJournalSystem.Journals do
 
   import Ecto.Query, warn: false
   alias SimpleJournalSystem.Repo
+  alias SimpleJournalSystem.Authorization
+  alias SimpleJournalSystem.Accounts.Roles
 
   alias SimpleJournalSystem.Journals.Journal
 
@@ -19,6 +21,7 @@ defmodule SimpleJournalSystem.Journals do
   Gets a single journal.
   """
   def get_journal!(id), do: Repo.get!(Journal, id)
+  def get_journal(id), do: Repo.get(Journal, id)
 
   @doc """
   Gets a journal by path.
@@ -32,6 +35,38 @@ defmodule SimpleJournalSystem.Journals do
   """
   def list_enabled_journals do
     Repo.all(from j in Journal, where: j.enabled == 1, order_by: j.seq)
+  end
+
+  @doc """
+  Returns enabled journals accessible to an editor.
+  Site admins can access all enabled journals.
+  Managers and sub-editors can only access their assigned journals.
+  """
+  def list_editor_journals(nil), do: []
+
+  def list_editor_journals(user) do
+    if Authorization.has_role_in_journal?(user, Roles.site_admin(), nil) do
+      list_enabled_journals()
+    else
+      allowed_role_ids = [Roles.manager(), Roles.sub_editor()]
+
+      journal_ids =
+        user.user_user_groups
+        |> Enum.filter(fn membership ->
+          group = membership.user_group
+
+          group.role_id in allowed_role_ids and
+            not is_nil(group.context_id)
+        end)
+        |> Enum.map(& &1.user_group.context_id)
+        |> Enum.uniq()
+
+      Repo.all(
+        from j in Journal,
+          where: j.enabled == 1 and j.journal_id in ^journal_ids,
+          order_by: j.seq
+      )
+    end
   end
 
   @doc """

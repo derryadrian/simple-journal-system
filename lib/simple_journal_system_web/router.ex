@@ -84,6 +84,16 @@ defmodule SimpleJournalSystemWeb.Router do
     end
   end
 
+  # Area Editor
+  scope "/editor", SimpleJournalSystemWeb do
+    pipe_through [:browser, :editor]
+
+    live_session :editor_area,
+      on_mount: [{SimpleJournalSystemWeb.UserAuth, :require_editor}] do
+      live "/", EditorLive, :index
+    end
+  end
+
   # Other scopes may use custom stacks.
   # scope "/api", SimpleJournalSystemWeb do
   #   pipe_through :api

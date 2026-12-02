@@ -5,14 +5,13 @@ defmodule SimpleJournalSystem.AuthorizationTest do
 
   alias SimpleJournalSystem.Accounts
   alias SimpleJournalSystem.Accounts.User
-  alias SimpleJournalSystem.Accounts.UserGroup
-  alias SimpleJournalSystem.Accounts.UserUserGroup
   alias SimpleJournalSystem.Authorization
   alias SimpleJournalSystem.Accounts.Roles
   alias SimpleJournalSystem.Journals.Journal
 
-  @tag :authorization
   describe "get_roles/1" do
+    @describetag :authorization
+
     setup do
       journal = Repo.get!(Journal, 1)
 
@@ -300,6 +299,88 @@ defmodule SimpleJournalSystem.AuthorizationTest do
       roles = Authorization.get_roles(user)
       assert Roles.author() in roles
       assert Roles.editor() in roles
+    end
+  end
+
+  describe "has_any_role_in_journal?/3" do
+    setup do
+      journal1 = Repo.get!(Journal, 1)
+      journal2 = Repo.get!(Journal, 2)
+
+      {:ok, manager_group} =
+        Accounts.create_user_group(%{
+          context_id: journal1.journal_id,
+          role_id: Roles.manager(),
+          is_default: 0
+        })
+
+      {:ok, sub_editor_group} =
+        Accounts.create_user_group(%{
+          context_id: journal2.journal_id,
+          role_id: Roles.sub_editor(),
+          is_default: 0
+        })
+
+      user = user_fixture()
+
+      Accounts.enroll_user(user.user_id, manager_group.user_group_id, user.user_id)
+      Accounts.enroll_user(user.user_id, sub_editor_group.user_group_id, user.user_id)
+
+      user =
+        Repo.get!(User, user.user_id)
+        |> Repo.preload(user_user_groups: :user_group)
+
+      %{
+        user: user,
+        journal1: journal1,
+        journal2: journal2
+      }
+    end
+
+    test "allows manager in their journal", %{user: user, journal1: journal} do
+      assert Authorization.has_any_role_in_journal?(
+               user,
+               [Roles.manager(), Roles.sub_editor()],
+               journal.journal_id
+             )
+    end
+
+    test "allows sub-editor in their journal", %{user: user, journal2: journal} do
+      assert Authorization.has_any_role_in_journal?(
+               user,
+               [Roles.manager(), Roles.sub_editor()],
+               journal.journal_id
+             )
+    end
+
+    test "does not allow manager role in another journal", %{
+      user: user,
+      journal2: journal
+    } do
+      refute Authorization.has_role_in_journal?(
+               user,
+               Roles.manager(),
+               journal.journal_id
+             )
+    end
+
+    test "does not allow sub-editor role in another journal", %{
+      user: user,
+      journal1: journal
+    } do
+      refute Authorization.has_role_in_journal?(
+               user,
+               Roles.sub_editor(),
+               journal.journal_id
+             )
+    end
+
+    test "rejects nil user" do
+      refute Authorization.has_any_role_in_journal?(
+               nil,
+               [Roles.manager(), Roles.sub_editor()],
+               1
+             )
     end
   end
 end

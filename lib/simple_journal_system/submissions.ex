@@ -18,8 +18,12 @@ defmodule SimpleJournalSystem.Submissions do
   alias SimpleJournalSystem.Submissions.Section
   alias SimpleJournalSystem.Submissions.StageAssignment
   alias SimpleJournalSystem.Submissions.Submission
+  alias SimpleJournalSystem.Accounts.UserGroupStage
+  alias SimpleJournalSystem.Submissions.SubeditorSubmissionGroup
   alias SimpleJournalSystem.Ojs.FileStage
   alias SimpleJournalSystem.Submissions.SubmissionFile
+
+  @assoc_type_submission 1_048_585
 
   @doc """
   Daftar naskah milik satu jurnal (`context_id`), yang terbaru lebih dulu.
@@ -30,6 +34,71 @@ defmodule SimpleJournalSystem.Submissions do
     |> order_by([s], desc: s.submission_id)
     |> Repo.all()
   end
+
+  @doc """
+  Mengambil submission yang boleh diakses editor dalam satu jurnal.
+
+  Manager dibatasi oleh user_group_stage.
+  Sub-editor dibatasi oleh subeditor_submission_group.
+  Site Admin memiliki akses ke seluruh submission dalam jurnal tersebut.
+  Draft yang belum dikirim tidak ditampilkan.
+  """
+  def list_editor_submissions(%User{user_id: user_id}, context_id)
+      when not is_nil(context_id) do
+    groups =
+      Repo.all(
+        from uug in UserUserGroup,
+          join: ug in UserGroup,
+          on: ug.user_group_id == uug.user_group_id,
+          where: uug.user_id == ^user_id,
+          select: {ug.user_group_id, ug.role_id, ug.context_id}
+      )
+
+    admin? =
+      Enum.any?(groups, fn {_group_id, role_id, group_context_id} ->
+        role_id == Roles.site_admin() and is_nil(group_context_id)
+      end)
+
+    manager_group_ids =
+      for {group_id, role_id, group_context_id} <- groups,
+          role_id == Roles.manager() and group_context_id == context_id,
+          do: group_id
+
+    subeditor_group_ids =
+      for {group_id, role_id, group_context_id} <- groups,
+          role_id == Roles.sub_editor() and group_context_id == context_id,
+          do: group_id
+
+    manager_stages =
+      from ugs in UserGroupStage,
+        where:
+          ugs.context_id == ^context_id and
+            ugs.user_group_id in ^manager_group_ids,
+        select: ugs.stage_id
+
+    subeditor_submissions =
+      from seg in SubeditorSubmissionGroup,
+        where:
+          seg.context_id == ^context_id and
+            seg.user_id == ^user_id and
+            seg.user_group_id in ^subeditor_group_ids and
+            seg.assoc_type == ^@assoc_type_submission,
+        select: seg.assoc_id
+
+    Submission
+    |> where(
+      [s],
+      s.context_id == ^context_id and
+        not is_nil(s.date_submitted) and
+        (^admin? or
+           s.stage_id in subquery(manager_stages) or
+           s.submission_id in subquery(subeditor_submissions))
+    )
+    |> order_by([s], desc: s.submission_id)
+    |> Repo.all()
+  end
+
+  def list_editor_submissions(_user, _context_id), do: []
 
   @doc """
   Mengambil satu naskah. Error `Ecto.NoResultsError` kalau tidak ada.

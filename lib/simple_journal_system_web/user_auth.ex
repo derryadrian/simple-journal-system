@@ -186,6 +186,52 @@ defmodule SimpleJournalSystemWeb.UserAuth do
     end
   end
 
+  def on_mount(:require_editor, _params, session, socket) do
+    socket = mount_current_scope(socket, session)
+
+    user = socket.assigns.current_scope && socket.assigns.current_scope.user
+    journal_id = session["current_journal_id"]
+
+    journal =
+      if journal_id do
+        SimpleJournalSystem.Journals.get_journal(journal_id)
+      end
+
+    authorized? =
+      user &&
+        journal &&
+        (SimpleJournalSystem.Authorization.has_role_in_journal?(
+           user,
+           SimpleJournalSystem.Accounts.Roles.site_admin(),
+           nil
+         ) ||
+           SimpleJournalSystem.Authorization.has_any_role_in_journal?(
+             user,
+             [
+               SimpleJournalSystem.Accounts.Roles.manager(),
+               SimpleJournalSystem.Accounts.Roles.sub_editor()
+             ],
+             journal.journal_id
+           ))
+
+    if authorized? do
+      {:cont, Phoenix.Component.assign(socket, :current_journal, journal)}
+    else
+      socket =
+        socket
+        |> Phoenix.LiveView.put_flash(
+          :error,
+          if(user,
+            do: "You are not authorized to access this page.",
+            else: "You must log in to access this page."
+          )
+        )
+        |> Phoenix.LiveView.redirect(to: if(user, do: ~p"/", else: ~p"/users/log-in"))
+
+      {:halt, socket}
+    end
+  end
+
   def on_mount(:require_admin, _params, session, socket) do
     socket = mount_current_scope(socket, session)
 
@@ -319,7 +365,39 @@ defmodule SimpleJournalSystemWeb.UserAuth do
   def require_author(conn, _opts),
     do: require_role(conn, Roles.author())
 
-  def require_editor(conn, _opts), do: require_role(conn, Roles.editor())
+  def require_editor(conn, _opts) do
+    case conn.assigns[:current_scope] do
+      %{user: user} when not is_nil(user) ->
+        journal_id =
+          case conn.assigns[:current_journal] do
+            %{journal_id: id} -> id
+            _ -> nil
+          end
+
+        authorized? =
+          Authorization.has_role_in_journal?(user, Roles.site_admin(), nil) ||
+            Authorization.has_any_role_in_journal?(
+              user,
+              [Roles.manager(), Roles.sub_editor()],
+              journal_id
+            )
+
+        if authorized? do
+          conn
+        else
+          conn
+          |> put_flash(:error, "You are not authorized to access this page.")
+          |> redirect(to: ~p"/")
+          |> halt()
+        end
+
+      _ ->
+        conn
+        |> redirect(to: ~p"/users/log-in")
+        |> halt()
+    end
+  end
+
   def require_reviewer(conn, _opts), do: require_role(conn, Roles.reviewer())
   def require_assistant(conn, _opts), do: require_role(conn, Roles.assistant())
   def require_reader(conn, _opts), do: require_role(conn, Roles.reader())

@@ -100,7 +100,6 @@ defmodule SimpleJournalSystem.Accounts.User do
 
   defp put_password_hash(changeset), do: changeset
 
-
   defp put_default_values(changeset) do
     now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
 

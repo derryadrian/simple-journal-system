@@ -53,6 +53,15 @@ defmodule SimpleJournalSystem.Authorization do
     end)
   end
 
+  def has_any_role_in_journal?(nil, _role_ids, _journal_id), do: false
+
+  def has_any_role_in_journal?(user, role_ids, journal_id)
+      when is_list(role_ids) do
+    Enum.any?(role_ids, fn role_id ->
+      has_role_in_journal?(user, role_id, journal_id)
+    end)
+  end
+
   @doc """
   Mengecek apakah user memiliki minimal satu role
   dari daftar role yang diizinkan.
