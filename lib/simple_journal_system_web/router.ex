@@ -14,6 +14,19 @@ defmodule SimpleJournalSystemWeb.Router do
     plug SimpleJournalSystemWeb.Plugs.JournalResolver
   end
 
+  pipeline :ojs_browser do
+    plug :accepts, ["html"]
+    plug :fetch_session
+    plug :fetch_live_flash
+    plug :put_root_layout, html: {SimpleJournalSystemWeb.OjsLayouts, :journal}
+    plug :protect_from_forgery
+    plug :put_secure_browser_headers
+  end
+
+  pipeline :ojs_journal_guard do
+    plug SimpleJournalSystemWeb.Plugs.OjsReservedPath
+  end
+
   pipeline :rate_limit_login do
     plug SimpleJournalSystemWeb.Plugs.RateLimitLogin
   end
@@ -147,5 +160,13 @@ defmodule SimpleJournalSystemWeb.Router do
 
     get "/journal/switch/:journal_id", JournalController, :switch
     get "/journal/list", JournalController, :list
+  end
+
+  # OJS pages ported from the anjay theme. This catch-all journal scope must
+  # stay at the very bottom so it never shadows existing SJS routes.
+  scope "/:journal_path", SimpleJournalSystemWeb do
+    pipe_through [:ojs_browser, :ojs_journal_guard]
+
+    get "/about/privacy", OjsJournalController, :privacy
   end
 end

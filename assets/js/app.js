@@ -24,6 +24,7 @@ import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/simple_journal_system"
 import * as journalDropdown from "./hooks/journal_dropdown"
+import {initOjsUi} from "./ojs/ui"
 import topbar from "../vendor/topbar"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
@@ -51,6 +52,8 @@ liveSocket.connect()
 // >> liveSocket.enableLatencySim(1000)  // enabled for duration of browser session
 // >> liveSocket.disableLatencySim()
 window.liveSocket = liveSocket
+
+initOjsUi()
 
 // The lines below enable quality of life phoenix_live_reload
 // development features:

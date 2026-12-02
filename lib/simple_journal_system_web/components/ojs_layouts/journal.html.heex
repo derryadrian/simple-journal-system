@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()} />
+    <title>{assigns[:page_title] || "OJS - Open Journal Systems"}</title>
+    <link phx-track-static rel="stylesheet" href="/ojs-assets/ojs.css" />
+  </head>
+
+  <body class="ojs-app journal-body">
+    <header class="journal-site-header">
+      <div class="journal-header-top">
+        <div class="journal-header-links">
+          <%= if current_user = assigns[:current_user] do %>
+            <div class="user-dropdown">
+              <button class="user-dropdown-toggle" type="button" data-ojs-toggle=".user-dropdown-menu">
+                <span class="username">
+                  {Map.get(current_user, :username) || Map.get(current_user, :email) || "User"}
+                </span>
+                <span class="arrow">▸</span>
+              </button>
+
+              <div class="user-dropdown-menu">
+                <a href="/" class="dropdown-item">Dashboard</a>
+                <a href="/users/settings" class="dropdown-item">View Profile</a>
+                <a href="/users/log-out" class="dropdown-item">Logout</a>
+              </div>
+            </div>
+          <% else %>
+            <a href="/users/register" class="header-link">Register</a>
+            <a href="/users/log-in" class="header-link">Login</a>
+          <% end %>
+        </div>
+      </div>
+    </header>
+
+    <%= if msg = Phoenix.Flash.get(@flash, :info) do %>
+      <div class="flash-message flash-info">{msg}</div>
+    <% end %>
+
+    <%= if msg = Phoenix.Flash.get(@flash, :error) do %>
+      <div class="flash-message flash-error">{msg}</div>
+    <% end %>
+
+    <main class="main-content">
+      {@inner_content}
+    </main>
+
+    <footer class="site-footer">
+      <p>&copy; 2026 Open Journal Systems</p>
+    </footer>
+  </body>
+</html>
