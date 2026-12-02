@@ -2,7 +2,9 @@ defmodule SimpleJournalSystem.Repo.Migrations.CreateRoleChangeLogs do
   use Ecto.Migration
 
   def change do
-    create table(:role_change_logs) do
+    create table(:role_change_logs, primary_key: false) do
+      add :role_change_log_id, :bigserial, primary_key: true
+
       add :user_id, references(:users, column: :user_id, type: :bigint, on_delete: :nilify_all)
 
       add :changed_by_id,
