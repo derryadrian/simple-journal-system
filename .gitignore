@@ -43,3 +43,6 @@ server.log
 hasil_test.txt
 kirim.txt
 *.log
+
+# Uploaded submission files
+/uploads/
