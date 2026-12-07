@@ -6,17 +6,23 @@
     <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()} />
     <title>{assigns[:page_title] || "OJS - Open Journal Systems"}</title>
     <link phx-track-static rel="stylesheet" href="/ojs-assets/ojs.css" />
+    <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
+    </script>
   </head>
 
   <body class="ojs-app journal-body">
     <header class="journal-site-header">
       <div class="journal-header-top">
         <div class="journal-header-links">
-          <%= if current_user = assigns[:current_user] do %>
+          <%= if scope = assigns[:current_scope] do %>
             <div class="user-dropdown">
-              <button class="user-dropdown-toggle" type="button" data-ojs-toggle=".user-dropdown-menu">
+              <button
+                class="user-dropdown-toggle"
+                type="button"
+                data-ojs-toggle=".user-dropdown-menu"
+              >
                 <span class="username">
-                  {Map.get(current_user, :username) || Map.get(current_user, :email) || "User"}
+                  {scope.user.username || scope.user.email}
                 </span>
                 <span class="arrow">▸</span>
               </button>
@@ -24,7 +30,7 @@
               <div class="user-dropdown-menu">
                 <a href="/" class="dropdown-item">Dashboard</a>
                 <a href="/users/settings" class="dropdown-item">View Profile</a>
-                <a href="/users/log-out" class="dropdown-item">Logout</a>
+                <.link href="/users/log-out" method="delete" class="dropdown-item">Logout</.link>
               </div>
             </div>
           <% else %>

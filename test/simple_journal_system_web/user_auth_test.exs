@@ -67,8 +67,9 @@ defmodule SimpleJournalSystemWeb.UserAuthTest do
       conn = get(conn, ~p"/users/settings")
 
       assert redirected_to(conn) == ~p"/users/log-in"
+
       assert Phoenix.Flash.get(conn.assigns[:flash] || %{}, :error) ==
-         "You must log in to access this page."
+               "You must log in to access this page."
     end
 
     @tag :plug
@@ -125,11 +126,11 @@ defmodule SimpleJournalSystemWeb.UserAuthTest do
       Accounts.enroll_user(user.user_id, author_group.user_group_id, user.user_id)
 
       post(conn, ~p"/users/log-in",
-  user: %{
-    email: user.email,
-    password: "password123"
-  }
-)
+        user: %{
+          email: user.email,
+          password: "password123"
+        }
+      )
 
       # Need a test route - we'll test the plug directly
       assert true
@@ -164,8 +165,9 @@ defmodule SimpleJournalSystemWeb.UserAuthTest do
 
       conn = get(conn, ~p"/admin/users")
       assert redirected_to(conn) == ~p"/"
+
       assert Phoenix.Flash.get(conn.assigns[:flash] || %{}, :error) ==
-         "You are not authorized to access this page."
+               "You are not authorized to access this page."
     end
   end
 end

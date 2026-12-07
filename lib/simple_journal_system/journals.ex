@@ -31,6 +31,34 @@ defmodule SimpleJournalSystem.Journals do
   end
 
   @doc """
+  Gets an enabled journal by path. Returns nil if it does not exist or is disabled.
+  """
+  def get_enabled_journal_by_path(path) when is_binary(path) do
+    Repo.one(from j in Journal, where: j.path == ^path and j.enabled == 1)
+  end
+
+  def get_enabled_journal_by_path(_path), do: nil
+
+  @doc """
+  Returns the display name of a journal (setting `name` in `journal_settings`).
+  Prefers the journal's primary locale, then any other locale, then the path.
+  """
+  def get_journal_name(%Journal{} = journal) do
+    names =
+      Repo.all(
+        from s in "journal_settings",
+          where: s.journal_id == ^journal.journal_id and s.setting_name == "name",
+          select: {s.locale, s.setting_value}
+      )
+      |> Enum.reject(fn {_locale, value} -> value in [nil, ""] end)
+
+    case List.keyfind(names, journal.primary_locale, 0) || List.first(names) do
+      {_locale, value} -> value
+      nil -> journal.path
+    end
+  end
+
+  @doc """
   Gets the enabled journals.
   """
   def list_enabled_journals do

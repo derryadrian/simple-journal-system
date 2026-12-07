@@ -488,8 +488,8 @@ defmodule SimpleJournalSystem.AccountsTest do
 
     @tag :enrollment
     test "list_user_roles across journals", %{
-  author_group: author_group
-} do
+      author_group: author_group
+    } do
       user = user_fixture()
       Accounts.enroll_user(user.user_id, author_group.user_group_id, user.user_id)
 

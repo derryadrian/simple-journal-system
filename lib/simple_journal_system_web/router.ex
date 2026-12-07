@@ -21,10 +21,11 @@ defmodule SimpleJournalSystemWeb.Router do
     plug :put_root_layout, html: {SimpleJournalSystemWeb.OjsLayouts, :journal}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug :fetch_current_scope_for_user
   end
 
   pipeline :ojs_journal_guard do
-    plug SimpleJournalSystemWeb.Plugs.OjsReservedPath
+    plug SimpleJournalSystemWeb.Plugs.OjsJournal
   end
 
   pipeline :rate_limit_login do
