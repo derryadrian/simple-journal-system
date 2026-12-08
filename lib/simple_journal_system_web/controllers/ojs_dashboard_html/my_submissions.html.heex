@@ -1,0 +1,178 @@
+<div class="author-dashboard-container">
+  <!-- Sidebar -->
+  <aside class="author-sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-header" data-ojs-collapse>
+        <svg
+          class="sidebar-icon"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+
+          <polyline points="14 2 14 8 20 8"></polyline>
+
+          <line x1="16" y1="13" x2="8" y2="13"></line>
+
+          <line x1="16" y1="17" x2="8" y2="17"></line>
+
+          <polyline points="10 9 9 9 8 9"></polyline>
+        </svg>
+        <span class="sidebar-title">My Submissions as Author</span>
+        <svg
+          class="sidebar-arrow"
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+        >
+          <polyline points="6 9 12 15 18 9"></polyline>
+        </svg>
+      </div>
+
+      <ul class="sidebar-menu">
+        <%= for view <- @views do %>
+          <li class={if @current_view == view.id, do: "active"}>
+            <a href={"/#{@ojs_journal.path}/dashboard/mySubmissions?currentViewId=#{view.id}"}>
+              <span class="badge">{Map.get(@counts, view.id, 0)}</span>
+              {view.label}
+            </a>
+          </li>
+        <% end %>
+      </ul>
+    </div>
+
+    <div class="sidebar-footer">
+      <a href={"/#{@ojs_journal.path}/submission"} class="btn-new-submission">Start A New Submission</a>
+    </div>
+  </aside>
+  <!-- Main Content -->
+  <div class="author-main-content">
+    <h1 class="page-heading">
+      {view_label(@current_view)} ({length(@submissions)})
+    </h1>
+
+    <div class="content-toolbar">
+      <div class="toolbar-left">
+        <button class="btn-filter">Filters</button> <button class="btn-more">···</button>
+      </div>
+
+      <div class="toolbar-right">
+        <div class="search-box">
+          <svg
+            class="search-icon"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <circle cx="11" cy="11" r="8"></circle>
+
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+
+          <input
+            type="text"
+            placeholder="Search submissions, ID, authors, ..."
+            class="search-input"
+          />
+        </div>
+      </div>
+    </div>
+
+    <div class="submissions-table-wrapper">
+      <table class="submissions-table">
+        <thead>
+          <tr>
+            <th class="col-id">
+              ID
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="M7 15l5 5 5-5"></path>
+
+                <path d="M7 9l5-5 5 5"></path>
+              </svg>
+            </th>
+
+            <th class="col-submissions">SUBMISSIONS</th>
+
+            <th class="col-stage">STAGE</th>
+
+            <th class="col-editorial">EDITORIAL ACTIVITY</th>
+
+            <th class="col-actions">ACTIONS</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <%= if length(@submissions) == 0 do %>
+            <tr>
+              <td colspan="5" class="no-items">No Items</td>
+            </tr>
+          <% else %>
+            <%= for submission <- @submissions do %>
+              <tr>
+                <td class="col-id">{submission.submission_id}</td>
+
+                <td class="col-submissions">
+                  <div class="submission-info">
+                    <span class="submission-author">{author_names(submission.authors)}</span>
+                    <span class="submission-title">— {submission.title || "Untitled Submission"}</span>
+                  </div>
+                </td>
+
+                <td class="col-stage">
+                  <span class="stage-indicator">
+                    <%= if submission.incomplete? do %>
+                      <span class="stage-dot stage-submission"></span> Incomplete
+                    <% else %>
+                      <span class={"stage-dot #{stage_class(submission.stage_id)}"}></span>
+                      {submission.stage_name}
+                    <% end %>
+                  </span>
+                </td>
+
+                <td class="col-editorial">
+                  <%= if submission.incomplete? do %>
+                    <a
+                      href={"/submission/wizard/#{submission.submission_id}?tab=details"}
+                      class="editorial-action-link"
+                    >Complete Submission</a>
+                  <% end %>
+                </td>
+
+                <td class="col-actions">
+                  <%= if not submission.incomplete? do %>
+                    <a
+                      href={"/#{@ojs_journal.path}/workflow/access/#{submission.submission_id}"}
+                      class="btn-view"
+                    >View</a>
+                  <% end %>
+                </td>
+              </tr>
+            <% end %>
+          <% end %>
+        </tbody>
+      </table>
+
+      <div class="table-footer">
+        Showing <strong>1 to {max(1, length(@submissions))}</strong>
+        of <strong>{length(@submissions)}</strong>
+      </div>
+    </div>
+  </div>
+</div>

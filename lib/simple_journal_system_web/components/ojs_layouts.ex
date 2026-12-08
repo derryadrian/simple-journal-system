@@ -10,4 +10,11 @@ defmodule SimpleJournalSystemWeb.OjsLayouts do
   use SimpleJournalSystemWeb, :html
 
   embed_templates "ojs_layouts/*"
+
+  @doc "Huruf awal nama user untuk tombol avatar."
+  def user_initial(user) do
+    (user.username || user.email || "?")
+    |> String.first()
+    |> String.upcase()
+  end
 end

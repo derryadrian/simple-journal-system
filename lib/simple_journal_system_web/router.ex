@@ -170,4 +170,11 @@ defmodule SimpleJournalSystemWeb.Router do
 
     get "/about/privacy", OjsJournalController, :privacy
   end
+
+  # Dashboard OJS (wajib login).
+  scope "/:journal_path", SimpleJournalSystemWeb do
+    pipe_through [:ojs_browser, :ojs_journal_guard, :require_authenticated_user]
+
+    get "/dashboard/mySubmissions", OjsDashboardController, :my_submissions
+  end
 end

@@ -49,7 +49,26 @@ function toggleDropdown(toggle) {
   toggle.classList.add("active")
 }
 
+// Lipat/buka menu sidebar dashboard (header bertanda data-ojs-collapse).
+function toggleSection(header) {
+  const menu = header.nextElementSibling
+  const arrow = header.querySelector(".sidebar-arrow")
+  if (!menu) return
+
+  const hidden = menu.style.display === "none"
+  menu.style.display = hidden ? "block" : "none"
+  if (arrow) arrow.style.transform = hidden ? "rotate(0deg)" : "rotate(-90deg)"
+}
+
 function handleClick(event) {
+  const header = event.target.closest("[data-ojs-collapse]")
+
+  if (header) {
+    event.preventDefault()
+    toggleSection(header)
+    return
+  }
+
   const toggle = event.target.closest("[data-ojs-toggle]")
 
   if (toggle) {

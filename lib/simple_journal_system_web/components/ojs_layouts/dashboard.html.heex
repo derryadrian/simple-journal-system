@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="csrf-token" content={Plug.CSRFProtection.get_csrf_token()} />
+    <title>{assigns[:page_title] || "Dashboard - OJS"}</title>
+    <link phx-track-static rel="stylesheet" href="/ojs-assets/ojs.css" />
+    <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
+    </script>
+  </head>
+
+  <body class="ojs-app dashboard-body">
+    <header class="dashboard-header">
+      <div class="dashboard-header-left">
+        <h1 class="dashboard-journal-title">{@ojs_journal_name}</h1>
+      </div>
+
+      <div class="dashboard-header-right">
+        <div class="user-dropdown">
+          <button
+            class="user-avatar-btn"
+            type="button"
+            data-ojs-toggle=".user-dropdown-menu"
+            title={@current_scope.user.username}
+          >
+            <span class="avatar-letter">{user_initial(@current_scope.user)}</span>
+          </button>
+
+          <div class="user-dropdown-menu">
+            <a href="/users/settings" class="dropdown-item">Edit Profile</a>
+            <.link href="/users/log-out" method="delete" class="dropdown-item">Logout</.link>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <%= if msg = Phoenix.Flash.get(@flash, :info) do %>
+      <div class="flash-message flash-info">{msg}</div>
+    <% end %>
+
+    <%= if msg = Phoenix.Flash.get(@flash, :error) do %>
+      <div class="flash-message flash-error">{msg}</div>
+    <% end %>
+
+    <main class="dashboard-main">
+      {@inner_content}
+    </main>
+  </body>
+</html>
