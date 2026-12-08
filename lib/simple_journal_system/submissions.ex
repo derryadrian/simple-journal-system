@@ -101,6 +101,69 @@ defmodule SimpleJournalSystem.Submissions do
   def list_editor_submissions(_user, _context_id), do: []
 
   @doc """
+  Section yang boleh dipilih author saat memulai submission: aktif dan tidak
+  dibatasi untuk editor. Hasilnya `[%{id: 1, title: "Articles"}]`.
+  """
+  def list_submittable_sections(journal_id, locale) do
+    rows =
+      from(section in Section,
+        left_join: setting in "section_settings",
+        on:
+          setting.section_id == section.section_id and setting.locale == ^(locale || "") and
+            setting.setting_name == "title",
+        where:
+          section.journal_id == ^journal_id and section.is_inactive == 0 and
+            section.editor_restricted == 0,
+        order_by: [asc: section.seq, asc: section.section_id],
+        select: {section.section_id, setting.setting_value}
+      )
+      |> Repo.all()
+
+    Enum.map(rows, fn {id, title} ->
+      %{id: id, title: if(is_binary(title) and title != "", do: title, else: "Section #{id}")}
+    end)
+  end
+
+  @doc """
+  Data draft untuk wizard author: naskah beserta judul dan abstraknya.
+
+  Mengembalikan `{:ok, %{submission: s, title: t, abstract: a}}` atau
+  `{:error, :not_found}`. Naskah milik jurnal lain atau milik orang lain
+  juga dianggap `:not_found`.
+  """
+  def get_author_draft(journal_id, submission_id, user_id) do
+    case Repo.get(Submission, submission_id) do
+      %Submission{context_id: ^journal_id} = submission ->
+        if author_owns_submission?(submission_id, user_id) do
+          {:ok,
+           %{
+             submission: submission,
+             title: publication_text(submission, "title"),
+             abstract: publication_text(submission, "abstract")
+           }}
+        else
+          {:error, :not_found}
+        end
+
+      _ ->
+        {:error, :not_found}
+    end
+  end
+
+  defp publication_text(%Submission{current_publication_id: nil}, _name), do: ""
+
+  defp publication_text(%Submission{} = submission, name) do
+    Repo.one(
+      from ps in PublicationSetting,
+        where:
+          ps.publication_id == ^submission.current_publication_id and ps.setting_name == ^name and
+            ps.locale == ^(submission.locale || ""),
+        select: ps.setting_value,
+        limit: 1
+    ) || ""
+  end
+
+  @doc """
   Mengambil satu naskah. Error `Ecto.NoResultsError` kalau tidak ada.
   """
   def get_submission!(submission_id), do: Repo.get!(Submission, submission_id)

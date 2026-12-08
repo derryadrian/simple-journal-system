@@ -1,0 +1,135 @@
+<main class="submission-page">
+  <div class="submission-card">
+    <h1 class="submission-title">Make a Submission</h1>
+
+    <section class="submission-section">
+      <h2 class="submission-section-title">Before you begin</h2>
+
+      <p class="submission-paragraph">
+        Thank you for submitting to the {@ojs_journal_name}. You will be asked to
+        upload files, identify co-authors, and provide information such as the title and abstract.
+      </p>
+
+      <p class="submission-paragraph">
+        Please read our Submission Guidelines if you have not done so already. When filling out the
+        forms, provide as many details as possible in order to help our editors evaluate your work.
+      </p>
+
+      <p class="submission-paragraph">
+        Once you begin, you can save your submission and come back to it later. You will be able to
+        review and correct any information before you submit.
+      </p>
+    </section>
+
+    <form
+      id="submission-start-form"
+      class="submission-form"
+      method="post"
+      action={"/#{@ojs_journal.path}/submission"}
+      novalidate
+    >
+      <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+
+      <%= if @errors[:general] do %>
+        <div class="submission-alert" role="alert">
+          <strong>Unable to begin your submission.</strong>
+          <p>{@errors[:general]}</p>
+        </div>
+      <% end %>
+
+      <%= if length(@sections) > 1 do %>
+        <div class="submission-field" id="section-field">
+          <label for="submission-section" class="submission-label">Section *</label>
+          <select id="submission-section" name="submission[section_id]" class="submission-input">
+            <option value="">Select a section</option>
+            <option
+              :for={section <- @sections}
+              value={section.id}
+              selected={to_string(section.id) == form_value(@form, "section_id")}
+            >
+              {section.title}
+            </option>
+          </select>
+        </div>
+      <% end %>
+
+      <div class={["submission-field", @errors[:title] && "invalid"]} id="title-field">
+        <label for="submission-title" class="submission-label">Title *</label>
+        <input
+          type="text"
+          id="submission-title"
+          name="submission[title]"
+          class="submission-input"
+          value={form_value(@form, "title")}
+          autocomplete="off"
+        />
+        <p class="submission-error" role="alert">{@errors[:title]}</p>
+      </div>
+
+      <fieldset
+        class={["submission-fieldset", @errors[:checklist] && "invalid"]}
+        id="checklist-fieldset"
+      >
+        <legend class="submission-legend">Submission Checklist *</legend>
+
+        <p class="submission-help">All submissions must meet the following requirements.</p>
+
+        <ul class="submission-bullets">
+          <li>This submission meets the requirements outlined in the Author Guidelines.</li>
+          <li>
+            This submission has not been previously published, nor is it under consideration by another journal.
+          </li>
+          <li>All references have been checked for accuracy and completeness.</li>
+          <li>All tables and figures have been numbered and labeled.</li>
+          <li>
+            Permission has been obtained to publish all photos, datasets and other material provided with this submission.
+          </li>
+        </ul>
+
+        <label class="submission-consent">
+          <input
+            type="checkbox"
+            id="checklist-consent"
+            name="submission[checklist_agreed]"
+            value="1"
+            checked={form_value(@form, "checklist_agreed") == "1"}
+          />
+          <span>Yes, my submission meets all of these requirements.</span>
+        </label>
+        <p class="submission-error" role="alert">{@errors[:checklist]}</p>
+      </fieldset>
+
+      <fieldset
+        class={["submission-fieldset", @errors[:privacy] && "invalid"]}
+        id="privacy-fieldset"
+      >
+        <legend class="submission-legend">Privacy Consent *</legend>
+
+        <label class="submission-consent">
+          <input
+            type="checkbox"
+            id="privacy-consent"
+            name="submission[privacy_consent]"
+            value="1"
+            checked={form_value(@form, "privacy_consent") == "1"}
+          />
+          <span>
+            Yes, I agree to have my data collected and stored according to the <a href={"/#{@ojs_journal.path}/about/privacy"}>privacy statement</a>.
+          </span>
+        </label>
+        <p class="submission-error" role="alert">{@errors[:privacy]}</p>
+      </fieldset>
+
+      <%= if @errors[:title] || @errors[:checklist] || @errors[:privacy] do %>
+        <div class="submission-alert" id="submission-alert" role="alert">
+          <strong>Your submission is incomplete.</strong>
+          <p>Please correct the highlighted fields below before continuing.</p>
+        </div>
+      <% end %>
+
+      <button type="submit" class="submission-btn" id="begin-submission-btn">
+        Begin Submission
+      </button>
+    </form>
+  </div>
+</main>

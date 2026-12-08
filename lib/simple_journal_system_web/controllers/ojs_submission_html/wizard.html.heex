@@ -1,0 +1,143 @@
+<div class="ojs-details-container">
+  <nav class="ojs-breadcrumb" aria-label="Breadcrumb">
+    <ol>
+      <li><a href={"/#{@ojs_journal.path}/dashboard/mySubmissions"}>My Submissions</a></li>
+      <li aria-current="page">Submission {@draft.submission.submission_id}</li>
+    </ol>
+  </nav>
+
+  <div class="ojs-details-header">
+    <h1 id="page-title">{step_title(@step)}</h1>
+  </div>
+
+  <div class="ojs-progress-card">
+    <ol class="ojs-progress-steps" id="wizard-steps">
+      <%= for {{key, label}, number} <- Enum.with_index(steps(), 1) do %>
+        <li
+          class={[
+            "ojs-progress-step",
+            key == @step && "is-current",
+            key != @step && step_done?(key, @draft) && "is-done"
+          ]}
+          id={"step-" <> key}
+        >
+          <a
+            href={"/#{@ojs_journal.path}/submission/wizard/#{@draft.submission.submission_id}?step=#{key}"}
+            class="ojs-progress-link"
+          >
+            <span class="ojs-progress-number">
+              {if step_done?(key, @draft), do: "✓", else: number}
+            </span>
+            <span class="ojs-progress-label">{label}</span>
+          </a>
+
+          <%= if number < length(steps()) do %>
+            <span class="ojs-progress-arrow" aria-hidden="true">→</span>
+          <% end %>
+        </li>
+      <% end %>
+    </ol>
+  </div>
+
+  <div class="ojs-details-card">
+    <%= if @step == "details" do %>
+      <form
+        id="submission-details-form"
+        method="post"
+        action={"/#{@ojs_journal.path}/submission/wizard/#{@draft.submission.submission_id}"}
+        novalidate
+      >
+        <input type="hidden" name="_method" value="put" />
+        <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+
+        <div class="ojs-details-grid">
+          <div class="ojs-details-aside">
+            <h2>Submission Details</h2>
+            <p>
+              Please provide the following details to help us manage your submission in our system.
+            </p>
+          </div>
+
+          <div class="ojs-details-form">
+            <div class="ojs-field-block" id="title-field">
+              <label for="title" class="ojs-field-label">
+                Title <span class="ojs-req">*</span>
+              </label>
+              <input
+                type="text"
+                id="title"
+                name="submission[title]"
+                class="ojs-input"
+                value={@draft.title}
+                autocomplete="off"
+              />
+              <span :if={@errors[:title]} class="ojs-field-error">{@errors[:title]}</span>
+            </div>
+
+            <div class="ojs-field-block" id="abstract-field">
+              <label for="abstract" class="ojs-field-label">
+                Abstract <span class="ojs-req">*</span>
+              </label>
+              <p class="ojs-field-desc">
+                Provide a concise summary of the purpose, methods, results and conclusions of your research.
+              </p>
+              <textarea
+                id="abstract"
+                name="submission[abstract]"
+                class="ojs-textarea ojs-textarea-lg"
+                rows="10"
+              >{@draft.abstract}</textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="ojs-details-footer">
+          <div class="ojs-details-actions">
+            <a
+              href={"/#{@ojs_journal.path}/dashboard/mySubmissions"}
+              class="btn-ojs-link"
+              id="btn-cancel"
+            >
+              Cancel
+            </a>
+
+            <button type="submit" class="btn-ojs-secondary" id="btn-save-later">
+              Save for Later
+            </button>
+
+            <button
+              type="submit"
+              name="action"
+              value="continue"
+              class="btn-ojs-primary"
+              id="btn-continue"
+            >
+              Continue
+            </button>
+          </div>
+        </div>
+      </form>
+    <% else %>
+      <div class="ojs-details-grid">
+        <div class="ojs-details-aside">
+          <h2>{step_title(@step)}</h2>
+        </div>
+
+        <div class="ojs-details-form">
+          <p id="step-coming-soon">This step is not available yet.</p>
+        </div>
+      </div>
+
+      <div class="ojs-details-footer">
+        <div class="ojs-details-actions">
+          <a
+            href={"/#{@ojs_journal.path}/submission/wizard/#{@draft.submission.submission_id}?step=details"}
+            class="btn-ojs-secondary"
+          >
+            Back to Details
+          </a>
+        </div>
+      </div>
+    <% end %>
+  </div>
+</div>

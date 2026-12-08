@@ -176,5 +176,10 @@ defmodule SimpleJournalSystemWeb.Router do
     pipe_through [:ojs_browser, :ojs_journal_guard, :require_authenticated_user]
 
     get "/dashboard/mySubmissions", OjsDashboardController, :my_submissions
+
+    get "/submission", OjsSubmissionController, :new
+    post "/submission", OjsSubmissionController, :create
+    get "/submission/wizard/:id", OjsSubmissionController, :wizard
+    put "/submission/wizard/:id", OjsSubmissionController, :update
   end
 end
