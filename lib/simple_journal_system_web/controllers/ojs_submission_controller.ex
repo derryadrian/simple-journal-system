@@ -3,8 +3,8 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
   Wizard submission author di `/:journal_path/submission/...`.
 
   Langkah: Begin Submission (`new`/`create`), lalu wizard dengan lima langkah
-  (Details, Upload Files, Contributors, For the Editors, Review). Langkah
-  Details, Upload Files, dan Contributors sudah aktif; sisanya menyusul.
+  (Details, Upload Files, Contributors, For the Editors, Review) sampai naskah
+  dikirim (Submit) dan halaman "Submission complete".
   """
 
   use SimpleJournalSystemWeb, :controller
@@ -14,6 +14,7 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
   alias SimpleJournalSystem.Submissions.AuthorDashboard
   alias SimpleJournalSystem.Submissions.AuthorFiles
   alias SimpleJournalSystem.Submissions.Contributors
+  alias SimpleJournalSystem.Submissions.Submit
 
   @steps ~w(details files contributors editors review)
 
@@ -119,9 +120,10 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
 
   def wizard(conn, %{"id" => id} = params) do
     with_draft(conn, id, fn conn, draft ->
-      render_wizard(conn, draft, step(params), %{},
-        editing_id: parse_int(params["contributor_id"])
-      )
+      step = step(params)
+      errors = if step == "review", do: Submit.validate(draft.submission), else: %{}
+
+      render_wizard(conn, draft, step, errors, editing_id: parse_int(params["contributor_id"]))
     end)
   end
 
@@ -260,6 +262,56 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
     end)
   end
 
+  def save_editors(conn, %{"id" => id} = params) do
+    with_draft(conn, id, fn conn, draft ->
+      comments = get_in(params, ["submission", "comments_for_the_editors"]) || ""
+      :ok = Submit.save_comments(draft.submission, comments)
+
+      next = if params["action"] == "continue", do: "review", else: "editors"
+
+      conn
+      |> put_flash(:info, "Saved.")
+      |> redirect(to: wizard_path(conn, draft.submission.submission_id, next))
+    end)
+  end
+
+  def submit(conn, %{"id" => id}) do
+    with_draft(conn, id, fn conn, draft ->
+      user = conn.assigns.current_scope.user
+
+      case Submit.submit(draft.submission, user) do
+        {:ok, submission} ->
+          path = conn.assigns.ojs_journal.path
+          redirect(conn, to: "/#{path}/submission/wizard/#{submission.submission_id}/complete")
+
+        {:error, errors} ->
+          conn
+          |> put_status(:unprocessable_entity)
+          |> render_wizard(draft, "review", errors)
+      end
+    end)
+  end
+
+  def complete(conn, %{"id" => id}) do
+    user = conn.assigns.current_scope.user
+    journal = conn.assigns.ojs_journal
+
+    with {submission_id, ""} <- Integer.parse(id),
+         {:ok, draft} <-
+           Submissions.get_author_draft(journal.journal_id, submission_id, user.user_id) do
+      if draft.submission.submission_progress in [nil, ""] do
+        render(conn, :complete,
+          page_title: "Submission complete - #{conn.assigns.ojs_journal_name}",
+          draft: draft
+        )
+      else
+        redirect(conn, to: wizard_path(conn, submission_id, "review"))
+      end
+    else
+      _ -> conn |> put_resp_content_type("text/plain") |> send_resp(404, "Not Found")
+    end
+  end
+
   defp upload_error(:invalid_genre), do: "Please choose what kind of file this is."
 
   defp upload_error(:invalid_type),
@@ -301,6 +353,7 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
       files: files,
       genres: AuthorFiles.genres(submission.context_id, submission.locale),
       contributors: contributors,
+      comments: Submit.comments(submission),
       author_groups: Contributors.author_groups(submission.context_id, submission.locale),
       editing: editing,
       editing_id: opts[:editing_id],
@@ -313,7 +366,8 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
     [
       {"details", draft.title != "" and draft.abstract != ""},
       {"files", files != []},
-      {"contributors", contributors != []}
+      {"contributors", contributors != []},
+      {"editors", Submit.comments(draft.submission) != ""}
     ]
     |> Enum.filter(&elem(&1, 1))
     |> Enum.map(&elem(&1, 0))

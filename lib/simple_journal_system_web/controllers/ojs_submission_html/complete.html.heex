@@ -1,0 +1,29 @@
+<div class="ojs-details-container">
+  <div class="ojs-details-card" id="submission-complete">
+    <div class="ojs-details-grid">
+      <div class="ojs-details-aside">
+        <h1>Submission complete</h1>
+      </div>
+
+      <div class="ojs-details-form">
+        <p>
+          Thank you for your submission to {@ojs_journal_name}. The submission, <strong>{@draft.title}</strong>,
+          has been sent to the journal's editors for review. You will be contacted if more
+          information is needed.
+        </p>
+
+        <ul>
+          <li>
+            <a href={"/#{@ojs_journal.path}/workflow/access/#{@draft.submission.submission_id}"}>
+              Review this submission
+            </a>
+          </li>
+          <li><a href={"/#{@ojs_journal.path}/submission"}>Create a new submission</a></li>
+          <li>
+            <a href={"/#{@ojs_journal.path}/dashboard/mySubmissions"}>Return to your dashboard</a>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>

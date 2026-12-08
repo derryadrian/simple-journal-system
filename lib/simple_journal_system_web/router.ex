@@ -192,5 +192,9 @@ defmodule SimpleJournalSystemWeb.Router do
     put "/submission/wizard/:id/contributors/:author_id/primary",
         OjsSubmissionController,
         :primary_contributor
+
+    put "/submission/wizard/:id/editors", OjsSubmissionController, :save_editors
+    post "/submission/wizard/:id/submit", OjsSubmissionController, :submit
+    get "/submission/wizard/:id/complete", OjsSubmissionController, :complete
   end
 end

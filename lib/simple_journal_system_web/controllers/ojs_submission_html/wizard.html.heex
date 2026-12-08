@@ -451,20 +451,123 @@
             </a>
           </div>
         </div>
-      <% _other -> %>
+      <% "editors" -> %>
+        <form id="submission-editors-form" method="post" action={"#{base}/editors"}>
+          <input type="hidden" name="_method" value="put" />
+          <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+
+          <div class="ojs-details-grid">
+            <div class="ojs-details-aside">
+              <h2>For the Editors</h2>
+              <p>
+                Please provide the following details in order to help our editorial team manage
+                your submission.
+              </p>
+            </div>
+
+            <div class="ojs-details-form">
+              <div class="ojs-field-block" id="comments-field">
+                <label for="comments" class="ojs-field-label">Comments for the Editor</label>
+                <p class="ojs-field-desc">
+                  Add any comments you would like the editors to read before they review your
+                  submission.
+                </p>
+                <textarea
+                  id="comments"
+                  name="submission[comments_for_the_editors]"
+                  class="ojs-textarea ojs-textarea-lg"
+                  rows="8"
+                >{@comments}</textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="ojs-details-footer">
+            <a href={"#{base}?step=contributors"} class="btn-ojs-link" id="btn-back">Back</a>
+            <div class="ojs-details-actions">
+              <button type="submit" class="btn-ojs-secondary" id="btn-save-later">
+                Save for Later
+              </button>
+              <button
+                type="submit"
+                name="action"
+                value="continue"
+                class="btn-ojs-primary"
+                id="btn-continue"
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        </form>
+      <% "review" -> %>
         <div class="ojs-details-grid">
           <div class="ojs-details-aside">
-            <h2>{step_title(@step)}</h2>
+            <h2>Review and Submit</h2>
+            <p>
+              Review the information you have entered before you complete your submission. You
+              can change any of the details by going back to the previous step.
+            </p>
           </div>
 
           <div class="ojs-details-form">
-            <p id="step-coming-soon">This step is not available yet.</p>
+            <div :if={@errors != %{}} class="submission-alert" id="review-errors" role="alert">
+              <strong>There are problems with this submission.</strong>
+              <ul>
+                <li :for={{_key, message} <- @errors}>{message}</li>
+              </ul>
+            </div>
+
+            <div class="ojs-field-block" id="review-details">
+              <h3 class="ojs-section-title">Details</h3>
+              <p><strong>Title:</strong> {@draft.title}</p>
+              <p><strong>Abstract:</strong> {@draft.abstract}</p>
+            </div>
+
+            <div class="ojs-field-block" id="review-files">
+              <h3 class="ojs-section-title">Files</h3>
+              <p :if={@files == []}>No files have been uploaded.</p>
+              <ul :if={@files != []}>
+                <li :for={file <- @files}>{file.name} ({file.genre})</li>
+              </ul>
+            </div>
+
+            <div class="ojs-field-block" id="review-contributors">
+              <h3 class="ojs-section-title">Contributors</h3>
+              <ul>
+                <li :for={contributor <- @contributors}>
+                  {contributor.given_name} {contributor.family_name} ({contributor.email})
+                  <span :if={contributor.primary?}> — Primary contact</span>
+                </li>
+              </ul>
+            </div>
+
+            <div class="ojs-field-block" id="review-comments">
+              <h3 class="ojs-section-title">For the Editors</h3>
+              <p :if={@comments == ""}>No comments.</p>
+              <p :if={@comments != ""}>{@comments}</p>
+            </div>
           </div>
         </div>
 
         <div class="ojs-details-footer">
+          <a href={"#{base}?step=editors"} class="btn-ojs-link" id="btn-back">Back</a>
           <div class="ojs-details-actions">
-            <a href={"#{base}?step=details"} class="btn-ojs-secondary">Back to Details</a>
+            <form method="post" action={"#{base}/submit"} id="submit-form">
+              <input
+                type="hidden"
+                name="_csrf_token"
+                value={Plug.CSRFProtection.get_csrf_token()}
+              />
+              <button
+                type="submit"
+                class="btn-ojs-primary"
+                id="btn-submit"
+                disabled={@errors != %{}}
+              >
+                Submit
+              </button>
+            </form>
           </div>
         </div>
     <% end %>

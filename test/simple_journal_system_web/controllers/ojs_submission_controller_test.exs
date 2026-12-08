@@ -204,7 +204,7 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionControllerTest do
       assert html_response(conn, 422) =~ "Title is required."
     end
 
-    test "langkah lain menampilkan penanda belum tersedia", %{
+    test "langkah For the Editors menampilkan kolom komentar", %{
       conn: conn,
       journal: journal,
       author: author,
@@ -216,7 +216,7 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionControllerTest do
         |> get("/#{journal.path}/submission/wizard/#{id}?step=editors")
         |> html_response(200)
 
-      assert html =~ "This step is not available yet."
+      assert html =~ "Comments for the Editor"
     end
 
     test "author lain tidak bisa membuka draft ini", %{conn: conn, journal: journal, id: id} do
