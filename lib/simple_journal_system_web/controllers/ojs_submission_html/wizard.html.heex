@@ -1,3 +1,4 @@
+<% base = "/#{@ojs_journal.path}/submission/wizard/#{@draft.submission.submission_id}" %>
 <div class="ojs-details-container">
   <nav class="ojs-breadcrumb" aria-label="Breadcrumb">
     <ol>
@@ -17,16 +18,13 @@
           class={[
             "ojs-progress-step",
             key == @step && "is-current",
-            key != @step && step_done?(key, @draft) && "is-done"
+            key != @step && key in @done && "is-done"
           ]}
           id={"step-" <> key}
         >
-          <a
-            href={"/#{@ojs_journal.path}/submission/wizard/#{@draft.submission.submission_id}?step=#{key}"}
-            class="ojs-progress-link"
-          >
+          <a href={"#{base}?step=#{key}"} class="ojs-progress-link">
             <span class="ojs-progress-number">
-              {if step_done?(key, @draft), do: "✓", else: number}
+              {if key in @done, do: "✓", else: number}
             </span>
             <span class="ojs-progress-label">{label}</span>
           </a>
@@ -40,104 +38,435 @@
   </div>
 
   <div class="ojs-details-card">
-    <%= if @step == "details" do %>
-      <form
-        id="submission-details-form"
-        method="post"
-        action={"/#{@ojs_journal.path}/submission/wizard/#{@draft.submission.submission_id}"}
-        novalidate
-      >
-        <input type="hidden" name="_method" value="put" />
-        <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+    <%= case @step do %>
+      <% "details" -> %>
+        <form id="submission-details-form" method="post" action={base} novalidate>
+          <input type="hidden" name="_method" value="put" />
+          <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
 
+          <div class="ojs-details-grid">
+            <div class="ojs-details-aside">
+              <h2>Submission Details</h2>
+              <p>
+                Please provide the following details to help us manage your submission in our system.
+              </p>
+            </div>
+
+            <div class="ojs-details-form">
+              <div class="ojs-field-block" id="title-field">
+                <label for="title" class="ojs-field-label">
+                  Title <span class="ojs-req">*</span>
+                </label>
+                <input
+                  type="text"
+                  id="title"
+                  name="submission[title]"
+                  class="ojs-input"
+                  value={@draft.title}
+                  autocomplete="off"
+                />
+                <span :if={@errors[:title]} class="ojs-field-error">{@errors[:title]}</span>
+              </div>
+
+              <div class="ojs-field-block" id="abstract-field">
+                <label for="abstract" class="ojs-field-label">
+                  Abstract <span class="ojs-req">*</span>
+                </label>
+                <p class="ojs-field-desc">
+                  Provide a concise summary of the purpose, methods, results and conclusions of your research.
+                </p>
+                <textarea
+                  id="abstract"
+                  name="submission[abstract]"
+                  class="ojs-textarea ojs-textarea-lg"
+                  rows="10"
+                >{@draft.abstract}</textarea>
+              </div>
+            </div>
+          </div>
+
+          <div class="ojs-details-footer">
+            <div class="ojs-details-actions">
+              <a
+                href={"/#{@ojs_journal.path}/dashboard/mySubmissions"}
+                class="btn-ojs-link"
+                id="btn-cancel"
+              >
+                Cancel
+              </a>
+
+              <button type="submit" class="btn-ojs-secondary" id="btn-save-later">
+                Save for Later
+              </button>
+
+              <button
+                type="submit"
+                name="action"
+                value="continue"
+                class="btn-ojs-primary"
+                id="btn-continue"
+              >
+                Continue
+              </button>
+            </div>
+          </div>
+        </form>
+      <% "files" -> %>
         <div class="ojs-details-grid">
           <div class="ojs-details-aside">
-            <h2>Submission Details</h2>
+            <h2>Upload Files</h2>
             <p>
-              Please provide the following details to help us manage your submission in our system.
+              Provide any files our editorial team may need to evaluate your submission. In
+              addition to the main work, you may wish to submit data sets, conflict of interest
+              statements, or other supplementary files if these will be helpful for our editor.
             </p>
           </div>
 
           <div class="ojs-details-form">
-            <div class="ojs-field-block" id="title-field">
-              <label for="title" class="ojs-field-label">
-                Title <span class="ojs-req">*</span>
-              </label>
+            <form
+              id="submission-upload-form"
+              method="post"
+              action={"#{base}/files"}
+              enctype="multipart/form-data"
+            >
               <input
-                type="text"
-                id="title"
-                name="submission[title]"
-                class="ojs-input"
-                value={@draft.title}
-                autocomplete="off"
+                type="hidden"
+                name="_csrf_token"
+                value={Plug.CSRFProtection.get_csrf_token()}
               />
-              <span :if={@errors[:title]} class="ojs-field-error">{@errors[:title]}</span>
+
+              <div class="ojs-field-block">
+                <label for="file" class="ojs-field-label">File</label>
+                <input type="file" id="file" name="file" accept=".pdf,.doc,.docx,.odt,.txt" />
+                <p class="ojs-field-desc">PDF, DOC, DOCX, ODT or TXT, maximum 8 MB.</p>
+              </div>
+
+              <div class="ojs-field-block">
+                <label for="genre_id" class="ojs-field-label">What kind of file is this?</label>
+                <select id="genre_id" name="genre_id" class="ojs-select">
+                  <option value="">Select a file type</option>
+                  <option :for={genre <- @genres} value={genre.id}>{genre.name}</option>
+                </select>
+              </div>
+
+              <p :if={@errors[:files]} class="ojs-field-error" id="files-error">
+                {@errors[:files]}
+              </p>
+
+              <button type="submit" class="btn-ojs-secondary" id="btn-upload-file">
+                Upload File
+              </button>
+            </form>
+
+            <div :if={@files == []} class="ojs-empty-state" id="no-files">
+              No files have been uploaded yet.
             </div>
 
-            <div class="ojs-field-block" id="abstract-field">
-              <label for="abstract" class="ojs-field-label">
-                Abstract <span class="ojs-req">*</span>
-              </label>
-              <p class="ojs-field-desc">
-                Provide a concise summary of the purpose, methods, results and conclusions of your research.
-              </p>
-              <textarea
-                id="abstract"
-                name="submission[abstract]"
-                class="ojs-textarea ojs-textarea-lg"
-                rows="10"
-              >{@draft.abstract}</textarea>
+            <div :if={@files != []} class="uploaded-files-section">
+              <h3 class="ojs-section-title">Uploaded files ({length(@files)})</h3>
+              <div class="ojs-file-list" id="saved-files">
+                <div
+                  :for={file <- @files}
+                  class="ojs-file-item"
+                  id={"file-#{file.submission_file_id}"}
+                >
+                  <div class="ojs-file-item-top">
+                    <span class="ojs-file-item-name">{file.name}</span>
+                    <div class="ojs-file-item-actions">
+                      <form
+                        method="post"
+                        action={"#{base}/files/#{file.submission_file_id}"}
+                        style="display:inline"
+                      >
+                        <input type="hidden" name="_method" value="delete" />
+                        <input
+                          type="hidden"
+                          name="_csrf_token"
+                          value={Plug.CSRFProtection.get_csrf_token()}
+                        />
+                        <button type="submit" class="btn-ojs-link">Remove</button>
+                      </form>
+                    </div>
+                  </div>
+                  <div class="ojs-file-genre-set">
+                    <span class="ojs-genre-chip">{file.genre}</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
 
         <div class="ojs-details-footer">
+          <a href={"#{base}?step=details"} class="btn-ojs-link" id="btn-back">Back</a>
           <div class="ojs-details-actions">
-            <a
-              href={"/#{@ojs_journal.path}/dashboard/mySubmissions"}
-              class="btn-ojs-link"
-              id="btn-cancel"
-            >
-              Cancel
-            </a>
-
-            <button type="submit" class="btn-ojs-secondary" id="btn-save-later">
-              Save for Later
-            </button>
-
-            <button
-              type="submit"
-              name="action"
-              value="continue"
-              class="btn-ojs-primary"
-              id="btn-continue"
-            >
+            <a href={"#{base}?step=contributors"} class="btn-ojs-primary" id="btn-continue">
               Continue
-            </button>
+            </a>
           </div>
         </div>
-      </form>
-    <% else %>
-      <div class="ojs-details-grid">
-        <div class="ojs-details-aside">
-          <h2>{step_title(@step)}</h2>
+      <% "contributors" -> %>
+        <div class="ojs-details-grid">
+          <div class="ojs-details-aside">
+            <h2>Contributors</h2>
+            <p>
+              Add the contributors (authors) of this submission. One contributor must be the
+              primary contact.
+            </p>
+          </div>
+
+          <div class="ojs-details-form">
+            <div class="ojs-contributor-panel">
+              <div class="ojs-contributor-panel-header">
+                <h3 class="ojs-contributor-panel-title">Contributors</h3>
+              </div>
+
+              <div class="ojs-contributors-list" id="contributors-list">
+                <div
+                  :for={contributor <- @contributors}
+                  class="ojs-contributor-card"
+                  id={"contributor-#{contributor.author_id}"}
+                >
+                  <div class="ojs-contributor-row">
+                    <div class="ojs-contributor-identity">
+                      <div class="ojs-contributor-name">
+                        {contributor.given_name} {contributor.family_name}
+                        <span :if={contributor.primary?}> (Primary contact)</span>
+                      </div>
+                      <div class="ojs-contributor-meta">
+                        {contributor.email} · {contributor.group_name}
+                      </div>
+                    </div>
+
+                    <div class="ojs-contributor-actions">
+                      <a
+                        href={"#{base}?step=contributors&contributor_id=#{contributor.author_id}"}
+                        class="btn-ojs-link"
+                      >
+                        Edit
+                      </a>
+
+                      <form
+                        :if={not contributor.primary?}
+                        method="post"
+                        action={"#{base}/contributors/#{contributor.author_id}/primary"}
+                        style="display:inline"
+                      >
+                        <input type="hidden" name="_method" value="put" />
+                        <input
+                          type="hidden"
+                          name="_csrf_token"
+                          value={Plug.CSRFProtection.get_csrf_token()}
+                        />
+                        <button type="submit" class="btn-ojs-link">Make primary contact</button>
+                      </form>
+
+                      <form
+                        method="post"
+                        action={"#{base}/contributors/#{contributor.author_id}"}
+                        style="display:inline"
+                      >
+                        <input type="hidden" name="_method" value="delete" />
+                        <input
+                          type="hidden"
+                          name="_csrf_token"
+                          value={Plug.CSRFProtection.get_csrf_token()}
+                        />
+                        <button type="submit" class="btn-ojs-link ojs-remove-link">Delete</button>
+                      </form>
+                    </div>
+                  </div>
+                </div>
+
+                <div :if={@contributors == []} class="ojs-empty-state" id="no-contributors">
+                  No contributors have been added yet.
+                </div>
+              </div>
+            </div>
+
+            <form
+              id="contributor-form"
+              method="post"
+              action={"#{base}/contributors"}
+              novalidate
+            >
+              <input
+                type="hidden"
+                name="_csrf_token"
+                value={Plug.CSRFProtection.get_csrf_token()}
+              />
+              <input
+                :if={@editing}
+                type="hidden"
+                name="contributor_id"
+                value={@editing.author_id}
+              />
+              <input
+                :if={!@editing && @editing_id}
+                type="hidden"
+                name="contributor_id"
+                value={@editing_id}
+              />
+
+              <h3 class="ojs-section-title">
+                {if @editing || @editing_id, do: "Edit Contributor", else: "Add Contributor"}
+              </h3>
+
+              <div class="ojs-field-block">
+                <label for="c-given-name" class="ojs-field-label">
+                  Given name <span class="ojs-req">*</span>
+                </label>
+                <input
+                  type="text"
+                  id="c-given-name"
+                  name="contributor[given_name]"
+                  class="ojs-input"
+                  value={form_value(@contributor_form, "given_name")}
+                />
+                <span :if={@errors[:given_name]} class="ojs-field-error">{@errors[:given_name]}</span>
+              </div>
+
+              <div class="ojs-field-block">
+                <label for="c-family-name" class="ojs-field-label">Family name</label>
+                <input
+                  type="text"
+                  id="c-family-name"
+                  name="contributor[family_name]"
+                  class="ojs-input"
+                  value={form_value(@contributor_form, "family_name")}
+                />
+              </div>
+
+              <div class="ojs-field-block">
+                <label for="c-preferred-name" class="ojs-field-label">Preferred public name</label>
+                <input
+                  type="text"
+                  id="c-preferred-name"
+                  name="contributor[preferred_public_name]"
+                  class="ojs-input"
+                  value={form_value(@contributor_form, "preferred_public_name")}
+                />
+              </div>
+
+              <div class="ojs-field-block">
+                <label for="c-email" class="ojs-field-label">
+                  Email <span class="ojs-req">*</span>
+                </label>
+                <input
+                  type="email"
+                  id="c-email"
+                  name="contributor[email]"
+                  class="ojs-input"
+                  value={form_value(@contributor_form, "email")}
+                />
+                <span :if={@errors[:email]} class="ojs-field-error">{@errors[:email]}</span>
+              </div>
+
+              <div class="ojs-field-block">
+                <label for="c-country" class="ojs-field-label">Country</label>
+                <input
+                  type="text"
+                  id="c-country"
+                  name="contributor[country]"
+                  class="ojs-input"
+                  maxlength="2"
+                  placeholder="ID"
+                  value={form_value(@contributor_form, "country")}
+                />
+              </div>
+
+              <div class="ojs-field-block">
+                <label for="c-biography" class="ojs-field-label">Bio statement</label>
+                <textarea
+                  id="c-biography"
+                  name="contributor[biography]"
+                  class="ojs-textarea"
+                  rows="4"
+                >{form_value(@contributor_form, "biography")}</textarea>
+              </div>
+
+              <div class="ojs-field-block">
+                <label for="c-role" class="ojs-field-label">
+                  Role <span class="ojs-req">*</span>
+                </label>
+                <select id="c-role" name="contributor[user_group_id]" class="ojs-select">
+                  <option
+                    :for={group <- @author_groups}
+                    value={group.id}
+                    selected={
+                      to_string(group.id) == form_value(@contributor_form, "user_group_id")
+                    }
+                  >
+                    {group.name}
+                  </option>
+                </select>
+                <span :if={@errors[:user_group_id]} class="ojs-field-error">
+                  {@errors[:user_group_id]}
+                </span>
+              </div>
+
+              <label class="ojs-checkbox-label" for="c-primary">
+                <input type="hidden" name="contributor[primary]" value="0" />
+                <input
+                  type="checkbox"
+                  id="c-primary"
+                  name="contributor[primary]"
+                  value="1"
+                  checked={form_value(@contributor_form, "primary") == "1"}
+                /> Principal contact for editorial correspondence
+              </label>
+
+              <label class="ojs-checkbox-label" for="c-browse">
+                <input type="hidden" name="contributor[include_in_browse]" value="0" />
+                <input
+                  type="checkbox"
+                  id="c-browse"
+                  name="contributor[include_in_browse]"
+                  value="1"
+                  checked={form_value(@contributor_form, "include_in_browse") != "0"}
+                /> Include this contributor in browse lists
+              </label>
+
+              <div class="ojs-details-actions">
+                <a
+                  :if={@editing || @editing_id}
+                  href={"#{base}?step=contributors"}
+                  class="btn-ojs-link"
+                >
+                  Cancel
+                </a>
+                <button type="submit" class="btn-ojs-secondary" id="btn-save-contributor">
+                  Save Contributor
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
 
-        <div class="ojs-details-form">
-          <p id="step-coming-soon">This step is not available yet.</p>
+        <div class="ojs-details-footer">
+          <a href={"#{base}?step=files"} class="btn-ojs-link" id="btn-back">Back</a>
+          <div class="ojs-details-actions">
+            <a href={"#{base}?step=editors"} class="btn-ojs-primary" id="btn-continue">
+              Continue
+            </a>
+          </div>
         </div>
-      </div>
+      <% _other -> %>
+        <div class="ojs-details-grid">
+          <div class="ojs-details-aside">
+            <h2>{step_title(@step)}</h2>
+          </div>
 
-      <div class="ojs-details-footer">
-        <div class="ojs-details-actions">
-          <a
-            href={"/#{@ojs_journal.path}/submission/wizard/#{@draft.submission.submission_id}?step=details"}
-            class="btn-ojs-secondary"
-          >
-            Back to Details
-          </a>
+          <div class="ojs-details-form">
+            <p id="step-coming-soon">This step is not available yet.</p>
+          </div>
         </div>
-      </div>
+
+        <div class="ojs-details-footer">
+          <div class="ojs-details-actions">
+            <a href={"#{base}?step=details"} class="btn-ojs-secondary">Back to Details</a>
+          </div>
+        </div>
     <% end %>
   </div>
 </div>

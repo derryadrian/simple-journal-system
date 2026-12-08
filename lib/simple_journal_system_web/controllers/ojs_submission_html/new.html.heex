@@ -67,6 +67,7 @@
       </div>
 
       <fieldset
+        :if={@checklist}
         class={["submission-fieldset", @errors[:checklist] && "invalid"]}
         id="checklist-fieldset"
       >
@@ -74,17 +75,7 @@
 
         <p class="submission-help">All submissions must meet the following requirements.</p>
 
-        <ul class="submission-bullets">
-          <li>This submission meets the requirements outlined in the Author Guidelines.</li>
-          <li>
-            This submission has not been previously published, nor is it under consideration by another journal.
-          </li>
-          <li>All references have been checked for accuracy and completeness.</li>
-          <li>All tables and figures have been numbered and labeled.</li>
-          <li>
-            Permission has been obtained to publish all photos, datasets and other material provided with this submission.
-          </li>
-        </ul>
+        <div class="submission-bullets" id="checklist-text">{raw(@checklist)}</div>
 
         <label class="submission-consent">
           <input
@@ -100,6 +91,7 @@
       </fieldset>
 
       <fieldset
+        :if={@privacy_required}
         class={["submission-fieldset", @errors[:privacy] && "invalid"]}
         id="privacy-fieldset"
       >

@@ -17,6 +17,46 @@ defmodule SimpleJournalSystem.Submissions.FileStorage do
     end
   end
 
+  @allowed_types %{
+    ".pdf" => "application/pdf",
+    ".doc" => "application/msword",
+    ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".odt" => "application/vnd.oasis.opendocument.text",
+    ".txt" => "text/plain"
+  }
+
+  @doc """
+  Menyimpan file unggahan author (PDF, DOC, DOCX, ODT, TXT).
+
+  Mengembalikan `{:ok, path_relatif, mimetype}` atau `{:error, :invalid_type}` /
+  `{:error, :invalid_pdf}`. File PDF diperiksa isinya, bukan hanya namanya.
+  """
+  def store_upload(temp_path, submission_id, original_name) do
+    extension = original_name |> Path.extname() |> String.downcase()
+
+    case Map.fetch(@allowed_types, extension) do
+      {:ok, mimetype} ->
+        upload_dir = Application.fetch_env!(:simple_journal_system, :upload_dir)
+
+        relative_path =
+          Path.join(["submissions", to_string(submission_id), Ecto.UUID.generate() <> extension])
+
+        destination = Path.join(upload_dir, relative_path)
+
+        with :ok <- validate_content(extension, temp_path),
+             :ok <- File.mkdir_p(Path.dirname(destination)),
+             :ok <- File.cp(temp_path, destination) do
+          {:ok, relative_path, mimetype}
+        end
+
+      :error ->
+        {:error, :invalid_type}
+    end
+  end
+
+  defp validate_content(".pdf", path), do: validate_pdf(path)
+  defp validate_content(_extension, _path), do: :ok
+
   def delete(relative_path) do
     upload_dir = Application.fetch_env!(:simple_journal_system, :upload_dir)
     path = Path.expand(relative_path, upload_dir)

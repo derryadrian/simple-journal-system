@@ -59,6 +59,25 @@ defmodule SimpleJournalSystem.Journals do
   end
 
   @doc """
+  Nilai satu pengaturan jurnal (`journal_settings`) untuk ditampilkan.
+  Memakai bahasa utama jurnal, lalu bahasa lain. Kosong dianggap tidak ada (`nil`).
+  """
+  def get_localized_setting(%Journal{} = journal, name) do
+    values =
+      Repo.all(
+        from s in "journal_settings",
+          where: s.journal_id == ^journal.journal_id and s.setting_name == ^name,
+          select: {s.locale, s.setting_value}
+      )
+      |> Enum.reject(fn {_locale, value} -> value in [nil, ""] end)
+
+    case List.keyfind(values, journal.primary_locale, 0) || List.first(values) do
+      {_locale, value} -> value
+      nil -> nil
+    end
+  end
+
+  @doc """
   Gets the enabled journals.
   """
   def list_enabled_journals do

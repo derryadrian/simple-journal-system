@@ -24,9 +24,6 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionHTML do
   def step_title("review"), do: "Review and Submit"
   def step_title(_), do: "Submission"
 
-  @doc "Langkah selesai kalau datanya sudah terisi. Baru Details yang bisa dicek."
-  def step_done?("details", draft), do: draft.title != "" and draft.abstract != ""
-  def step_done?(_step, _draft), do: false
-
-  def form_value(form, key), do: Map.get(form, key, "")
+  @doc "Nilai field form, atau teks kosong."
+  def form_value(form, key), do: Map.get(form, key) || ""
 end

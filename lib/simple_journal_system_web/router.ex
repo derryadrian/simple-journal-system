@@ -181,5 +181,16 @@ defmodule SimpleJournalSystemWeb.Router do
     post "/submission", OjsSubmissionController, :create
     get "/submission/wizard/:id", OjsSubmissionController, :wizard
     put "/submission/wizard/:id", OjsSubmissionController, :update
+    post "/submission/wizard/:id/files", OjsSubmissionController, :upload_file
+    delete "/submission/wizard/:id/files/:file_id", OjsSubmissionController, :delete_file
+    post "/submission/wizard/:id/contributors", OjsSubmissionController, :save_contributor
+
+    delete "/submission/wizard/:id/contributors/:author_id",
+           OjsSubmissionController,
+           :delete_contributor
+
+    put "/submission/wizard/:id/contributors/:author_id/primary",
+        OjsSubmissionController,
+        :primary_contributor
   end
 end

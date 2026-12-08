@@ -4,6 +4,7 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionControllerTest do
   import SimpleJournalSystem.AccountsFixtures
 
   alias SimpleJournalSystem.Journals
+  alias SimpleJournalSystem.Repo
   alias SimpleJournalSystem.Submissions
 
   setup do
@@ -12,6 +13,21 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionControllerTest do
         path: "ojs-#{System.unique_integer([:positive])}",
         primary_locale: "en"
       })
+
+    # Seperti jurnal OJS yang sudah mengisi checklist dan privacy statement.
+    for {name, value} <- [
+          {"submissionChecklist", "<ul><li>Naskah belum pernah terbit</li></ul>"},
+          {"privacyStatement", "<p>Data dipakai untuk jurnal ini saja.</p>"}
+        ] do
+      Repo.insert_all("journal_settings", [
+        %{
+          journal_id: journal.journal_id,
+          locale: "en",
+          setting_name: name,
+          setting_value: value
+        }
+      ])
+    end
 
     author = author_fixture(journal.journal_id)
     %{journal: journal, author: author}
@@ -47,6 +63,37 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionControllerTest do
       assert html =~ "Make a Submission"
       assert html =~ "Begin Submission"
       assert html =~ "Submission Checklist"
+    end
+  end
+
+  describe "checklist dan privacy mengikuti pengaturan jurnal" do
+    test "teks checklist diambil dari journal_settings", %{
+      conn: conn,
+      journal: journal,
+      author: author
+    } do
+      html =
+        conn |> log_in_user(author) |> get("/#{journal.path}/submission") |> html_response(200)
+
+      assert html =~ "Naskah belum pernah terbit"
+      assert html =~ "Privacy Consent"
+    end
+
+    test "jurnal tanpa checklist dan privacy statement tidak memintanya" do
+      {:ok, bare} =
+        Journals.create_journal(%{
+          path: "bare-#{System.unique_integer([:positive])}",
+          primary_locale: "en"
+        })
+
+      author = author_fixture(bare.journal_id)
+
+      conn =
+        build_conn()
+        |> log_in_user(author)
+        |> post("/#{bare.path}/submission", %{"submission" => %{"title" => "Tanpa Syarat"}})
+
+      assert redirected_to(conn) =~ "/submission/wizard/"
     end
   end
 
@@ -166,7 +213,7 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionControllerTest do
       html =
         conn
         |> log_in_user(author)
-        |> get("/#{journal.path}/submission/wizard/#{id}?step=contributors")
+        |> get("/#{journal.path}/submission/wizard/#{id}?step=editors")
         |> html_response(200)
 
       assert html =~ "This step is not available yet."

@@ -3,14 +3,17 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
   Wizard submission author di `/:journal_path/submission/...`.
 
   Langkah: Begin Submission (`new`/`create`), lalu wizard dengan lima langkah
-  (Details, Upload Files, Contributors, For the Editors, Review). Baru langkah
-  Details yang aktif; sisanya menyusul.
+  (Details, Upload Files, Contributors, For the Editors, Review). Langkah
+  Details, Upload Files, dan Contributors sudah aktif; sisanya menyusul.
   """
 
   use SimpleJournalSystemWeb, :controller
 
+  alias SimpleJournalSystem.Journals
   alias SimpleJournalSystem.Submissions
   alias SimpleJournalSystem.Submissions.AuthorDashboard
+  alias SimpleJournalSystem.Submissions.AuthorFiles
+  alias SimpleJournalSystem.Submissions.Contributors
 
   @steps ~w(details files contributors editors review)
 
@@ -25,7 +28,7 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
 
   def create(conn, params) do
     form = Map.get(params, "submission", %{})
-    errors = validate_start(form)
+    errors = validate_start(conn, form)
 
     if errors == %{} do
       start(conn, form)
@@ -34,20 +37,28 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
     end
   end
 
-  defp validate_start(form) do
+  # Seperti OJS: checklist dan privacy consent hanya wajib kalau jurnal
+  # mengisi `submissionChecklist` / `privacyStatement` di pengaturannya.
+  defp validate_start(conn, form) do
     %{}
     |> put_error_if(blank?(form["title"]), :title, "Title is required.")
     |> put_error_if(
-      form["checklist_agreed"] != "1",
+      checklist(conn) != nil and form["checklist_agreed"] != "1",
       :checklist,
       "You must confirm that your submission meets all of these requirements."
     )
     |> put_error_if(
-      form["privacy_consent"] != "1",
+      privacy_required?(conn) and form["privacy_consent"] != "1",
       :privacy,
       "You must agree to the privacy statement before submitting."
     )
   end
+
+  defp checklist(conn),
+    do: Journals.get_localized_setting(conn.assigns.ojs_journal, "submissionChecklist")
+
+  defp privacy_required?(conn),
+    do: Journals.get_localized_setting(conn.assigns.ojs_journal, "privacyStatement") != nil
 
   defp put_error_if(errors, true, key, message), do: Map.put(errors, key, message)
   defp put_error_if(errors, false, _key, _message), do: errors
@@ -98,7 +109,9 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
       page_title: "Make a Submission - #{conn.assigns.ojs_journal_name}",
       form: form,
       errors: errors,
-      sections: sections(conn)
+      sections: sections(conn),
+      checklist: checklist(conn),
+      privacy_required: privacy_required?(conn)
     )
   end
 
@@ -106,7 +119,9 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
 
   def wizard(conn, %{"id" => id} = params) do
     with_draft(conn, id, fn conn, draft ->
-      render_wizard(conn, draft, step(params), %{})
+      render_wizard(conn, draft, step(params), %{},
+        editing_id: parse_int(params["contributor_id"])
+      )
     end)
   end
 
@@ -147,6 +162,112 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
     end)
   end
 
+  def upload_file(conn, %{"id" => id} = params) do
+    with_draft(conn, id, fn conn, draft ->
+      user = conn.assigns.current_scope.user
+      submission = draft.submission
+
+      case params do
+        %{"file" => %Plug.Upload{} = upload} ->
+          case AuthorFiles.add(user, submission, upload, params["genre_id"]) do
+            {:ok, _file} ->
+              conn
+              |> put_flash(:info, "File uploaded.")
+              |> redirect(to: wizard_path(conn, submission.submission_id, "files"))
+
+            {:error, reason} ->
+              conn
+              |> put_status(:unprocessable_entity)
+              |> render_wizard(draft, "files", %{files: upload_error(reason)})
+          end
+
+        _ ->
+          conn
+          |> put_status(:unprocessable_entity)
+          |> render_wizard(draft, "files", %{files: "Please choose a file to upload."})
+      end
+    end)
+  end
+
+  def delete_file(conn, %{"id" => id, "file_id" => file_id}) do
+    with_draft(conn, id, fn conn, draft ->
+      conn =
+        case AuthorFiles.remove(draft.submission, parse_int(file_id)) do
+          :ok -> put_flash(conn, :info, "File removed.")
+          {:error, _} -> put_flash(conn, :error, "File not found.")
+        end
+
+      redirect(conn, to: wizard_path(conn, draft.submission.submission_id, "files"))
+    end)
+  end
+
+  def save_contributor(conn, %{"id" => id} = params) do
+    form = Map.get(params, "contributor", %{})
+    author_id = parse_int(params["contributor_id"])
+
+    with_draft(conn, id, fn conn, draft ->
+      case Contributors.save(draft.submission, author_id, form) do
+        {:ok, _author} ->
+          conn
+          |> put_flash(:info, "Contributor saved.")
+          |> redirect(to: wizard_path(conn, draft.submission.submission_id, "contributors"))
+
+        {:error, errors} when is_map(errors) ->
+          conn
+          |> put_status(:unprocessable_entity)
+          |> render_wizard(draft, "contributors", errors,
+            contributor_form: form,
+            editing_id: author_id
+          )
+
+        {:error, :not_found} ->
+          conn |> put_resp_content_type("text/plain") |> send_resp(404, "Not Found")
+      end
+    end)
+  end
+
+  def delete_contributor(conn, %{"id" => id, "author_id" => author_id}) do
+    with_draft(conn, id, fn conn, draft ->
+      conn =
+        case Contributors.delete(draft.submission, parse_int(author_id)) do
+          :ok ->
+            put_flash(conn, :info, "Contributor removed.")
+
+          {:error, :primary_contact} ->
+            put_flash(
+              conn,
+              :error,
+              "Choose another primary contact before removing this contributor."
+            )
+
+          {:error, :not_found} ->
+            put_flash(conn, :error, "Contributor not found.")
+        end
+
+      redirect(conn, to: wizard_path(conn, draft.submission.submission_id, "contributors"))
+    end)
+  end
+
+  def primary_contributor(conn, %{"id" => id, "author_id" => author_id}) do
+    with_draft(conn, id, fn conn, draft ->
+      conn =
+        case Contributors.make_primary(draft.submission, parse_int(author_id)) do
+          :ok -> put_flash(conn, :info, "Primary contact updated.")
+          {:error, :not_found} -> put_flash(conn, :error, "Contributor not found.")
+        end
+
+      redirect(conn, to: wizard_path(conn, draft.submission.submission_id, "contributors"))
+    end)
+  end
+
+  defp upload_error(:invalid_genre), do: "Please choose what kind of file this is."
+
+  defp upload_error(:invalid_type),
+    do: "This file type is not allowed. Use PDF, DOC, DOCX, ODT or TXT."
+
+  defp upload_error(:invalid_pdf), do: "This file is not a valid PDF."
+  defp upload_error(_reason), do: "The file could not be saved. Please try again."
+
   defp with_draft(conn, id, fun) do
     user = conn.assigns.current_scope.user
     journal = conn.assigns.ojs_journal
@@ -166,13 +287,52 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
     end
   end
 
-  defp render_wizard(conn, draft, step, errors) do
+  defp render_wizard(conn, draft, step, errors, opts \\ []) do
+    submission = draft.submission
+    files = AuthorFiles.list(submission)
+    contributors = Contributors.list(submission)
+    editing = Enum.find(contributors, &(&1.author_id == opts[:editing_id]))
+
     render(conn, :wizard,
       page_title: "Submission - #{conn.assigns.ojs_journal_name}",
       draft: draft,
       step: step,
-      errors: errors
+      errors: errors,
+      files: files,
+      genres: AuthorFiles.genres(submission.context_id, submission.locale),
+      contributors: contributors,
+      author_groups: Contributors.author_groups(submission.context_id, submission.locale),
+      editing: editing,
+      editing_id: opts[:editing_id],
+      contributor_form: opts[:contributor_form] || contributor_form(editing),
+      done: done_steps(draft, files, contributors)
     )
+  end
+
+  defp done_steps(draft, files, contributors) do
+    [
+      {"details", draft.title != "" and draft.abstract != ""},
+      {"files", files != []},
+      {"contributors", contributors != []}
+    ]
+    |> Enum.filter(&elem(&1, 1))
+    |> Enum.map(&elem(&1, 0))
+  end
+
+  defp contributor_form(nil), do: %{"primary" => "0", "include_in_browse" => "1"}
+
+  defp contributor_form(contributor) do
+    %{
+      "given_name" => contributor.given_name,
+      "family_name" => contributor.family_name,
+      "preferred_public_name" => contributor.preferred_public_name,
+      "email" => contributor.email,
+      "country" => contributor.country,
+      "biography" => contributor.biography,
+      "user_group_id" => to_string(contributor.user_group_id),
+      "primary" => if(contributor.primary?, do: "1", else: "0"),
+      "include_in_browse" => to_string(contributor.include_in_browse)
+    }
   end
 
   defp merge_form(draft, form) do
