@@ -1,0 +1,138 @@
+<div class="editor-dashboard-container workflow-page" id="workflow-page">
+  <aside class="editor-sidebar">
+    <div class="sidebar-section">
+      <ul class="sidebar-menu">
+        <li>
+          <a href={back_path(@ojs_journal, @mode)}>&larr; Back to Submissions</a>
+        </li>
+      </ul>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="wf-participants" id="participants">
+        <h3 class="wf-subcard-title">Participants</h3>
+        <ul class="wf-participants-list">
+          <li
+            :for={p <- @data.participants}
+            class="wf-participant-item"
+            id={"participant-#{p.assignment_id}"}
+          >
+            <span class="wf-avatar wf-avatar-sm">{initial(p.name)}</span>
+            <span class="wf-participant-info">
+              <strong>{p.name}</strong>
+              <span class="wf-participant-detail">{p.group_name}</span>
+            </span>
+            <form
+              :if={@manage? and p.removable?}
+              method="post"
+              action={"/#{@ojs_journal.path}/dashboard/editorial/#{@data.submission.submission_id}/participants/#{p.assignment_id}"}
+              class="wf-inline-form"
+            >
+              <input type="hidden" name="_method" value="delete" />
+              <input
+                type="hidden"
+                name="_csrf_token"
+                value={Plug.CSRFProtection.get_csrf_token()}
+              />
+              <button type="submit" class="wf-btn-link">Remove</button>
+            </form>
+          </li>
+        </ul>
+        <p :if={@data.participants == []} class="wf-empty">No participants assigned.</p>
+
+        <form
+          :if={@manage?}
+          method="post"
+          id="assign-form"
+          action={"/#{@ojs_journal.path}/dashboard/editorial/#{@data.submission.submission_id}/participants"}
+          class="wf-inline-assign"
+        >
+          <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+          <select name="assignee" class="wf-input-inline" required>
+            <option value="">Select a user</option>
+            <option :for={a <- @data.assignable} value={a.value}>{a.label}</option>
+          </select>
+          <button type="submit" class="wf-btn-primary">Assign</button>
+        </form>
+      </div>
+    </div>
+  </aside>
+
+  <div class="editor-main-content">
+    <div class="wf-header">
+      <div class="wf-header-main">
+        <h1 class="wf-title">{@data.row.title || "Untitled Submission"}</h1>
+        <div class="wf-meta">
+          <span class="wf-meta-id">#{@data.submission.submission_id}</span>
+          <span>{author_names(@data.row.authors)}</span>
+        </div>
+      </div>
+      <div class="wf-header-side">
+        <span class="wf-stage-pill">{@data.row.stage_name}</span>
+        <span :if={needs_editor?(@data.participants)} class="wf-status-badge wf-status-warn">
+          Needs editor
+        </span>
+      </div>
+    </div>
+
+    <div class="wf-nav-row">
+      <span
+        :for={{id, label} <- stages()}
+        class={"wf-nav-link #{if id == @data.submission.stage_id, do: "wf-stage-active"}"}
+      >
+        {label}
+      </span>
+    </div>
+
+    <div class="wf-panel">
+      <div class="wf-two-col-layout">
+        <div class="wf-col-main">
+          <div class="wf-card" id="wf-abstract">
+            <div class="wf-card-header">
+              <h2 class="wf-card-title">Abstract</h2>
+            </div>
+            <p :if={@data.abstract == ""} class="wf-empty">No abstract.</p>
+            <div :if={@data.abstract != ""}>{@data.abstract}</div>
+          </div>
+
+          <div class="wf-card" id="wf-files">
+            <div class="wf-card-header">
+              <h2 class="wf-card-title">Submission Files</h2>
+            </div>
+            <p :if={@data.files == []} class="wf-empty">No files.</p>
+            <table :if={@data.files != []} class="wf-table">
+              <thead>
+                <tr>
+                  <th>File</th>
+                  <th>Component</th>
+                  <th>Type</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr :for={f <- @data.files}>
+                  <td>{f.name}</td>
+                  <td>{f.genre}</td>
+                  <td>{f.mimetype}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="wf-col-side">
+          <div class="wf-card" id="wf-discussions">
+            <div class="wf-card-header">
+              <h2 class="wf-card-title">Discussions</h2>
+            </div>
+            <p :if={@data.discussions == []} class="wf-empty">No discussions.</p>
+            <div :for={d <- @data.discussions} class="wf-comment">
+              <strong>{d.title}</strong>
+              <div class="wf-hint">{d.from}</div>
+              <div>{d.contents}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

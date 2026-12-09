@@ -1,0 +1,328 @@
+defmodule SimpleJournalSystem.Submissions.Workflow do
+  @moduledoc """
+  Halaman workflow satu naskah (`/dashboard/editorial?workflowSubmissionId=ID`).
+
+  Menentukan siapa boleh membuka naskah, mengumpulkan data yang ditampilkan
+  (file, peserta, diskusi), dan menugaskan atau mencabut editor (`stage_assignments`).
+
+  Akses (mengikuti OJS):
+
+    * Site Admin dan Manager membuka naskah terkirim mana pun di jurnal.
+    * Sub-editor dan Assistant hanya yang ditugaskan kepada mereka.
+    * Author pemilik naskah membuka naskahnya sendiri (hanya baca).
+  """
+
+  import Ecto.Query, warn: false
+
+  alias SimpleJournalSystem.Accounts.Roles
+  alias SimpleJournalSystem.Accounts.UserGroup
+  alias SimpleJournalSystem.Repo
+  alias SimpleJournalSystem.Submissions
+  alias SimpleJournalSystem.Submissions.AuthorDashboard
+  alias SimpleJournalSystem.Submissions.AuthorFiles
+  alias SimpleJournalSystem.Submissions.EditorDashboard
+  alias SimpleJournalSystem.Submissions.PublicationSetting
+  alias SimpleJournalSystem.Submissions.StageAssignment
+  alias SimpleJournalSystem.Submissions.Submission
+
+  @assoc_submission 1_048_585
+  @assoc_query 1_048_586
+
+  # --- akses ---------------------------------------------------------------
+
+  @doc """
+  Memeriksa akses user ke naskah. `{:ok, %{submission: s, mode: :editor | :author,
+  manage?: boolean}}` atau `{:error, :not_found}`.
+
+  `manage?` benar untuk Admin dan Manager (boleh menugaskan editor).
+  """
+  def access(journal, user, submission_id) do
+    roles = EditorDashboard.roles(user.user_id, journal.journal_id)
+
+    case Repo.get(Submission, submission_id) do
+      %Submission{context_id: context_id, date_submitted: submitted} = submission
+      when context_id == journal.journal_id and not is_nil(submitted) ->
+        cond do
+          EditorDashboard.editorial?(roles) and
+              (EditorDashboard.unassigned_access?(roles) or editor_assigned?(submission, user)) ->
+            {:ok,
+             %{
+               submission: submission,
+               mode: :editor,
+               manage?: EditorDashboard.unassigned_access?(roles)
+             }}
+
+          Submissions.author_owns_submission?(submission.submission_id, user.user_id) ->
+            {:ok, %{submission: submission, mode: :author, manage?: false}}
+
+          true ->
+            {:error, :not_found}
+        end
+
+      _ ->
+        {:error, :not_found}
+    end
+  end
+
+  defp editor_assigned?(%Submission{} = submission, user) do
+    Repo.exists?(
+      from sa in StageAssignment,
+        join: ug in UserGroup,
+        on: ug.user_group_id == sa.user_group_id,
+        where:
+          sa.submission_id == ^submission.submission_id and sa.user_id == ^user.user_id and
+            ug.role_id in ^assignable_roles()
+    )
+  end
+
+  defp assignable_roles, do: [Roles.manager(), Roles.sub_editor(), Roles.assistant()]
+
+  # --- data halaman ---------------------------------------------------------
+
+  @doc "Data untuk halaman workflow dari hasil `access/3`."
+  def load(%{submission: submission, manage?: manage?}) do
+    [row] = AuthorDashboard.build_rows([submission])
+    participants = participants(submission)
+    discussions = discussions(submission)
+
+    %{
+      submission: submission,
+      row: row,
+      abstract: publication_text(submission, "abstract"),
+      files: AuthorFiles.list(submission),
+      participants: participants,
+      discussions: discussions,
+      assignable: if(manage?, do: assignable(submission, participants), else: [])
+    }
+  end
+
+  defp publication_text(%Submission{current_publication_id: nil}, _name), do: ""
+
+  defp publication_text(%Submission{} = submission, name) do
+    Repo.one(
+      from ps in PublicationSetting,
+        where:
+          ps.publication_id == ^submission.current_publication_id and ps.setting_name == ^name and
+            ps.locale == ^(submission.locale || ""),
+        select: ps.setting_value,
+        limit: 1
+    ) || ""
+  end
+
+  defp participants(%Submission{} = submission) do
+    rows =
+      Repo.all(
+        from sa in StageAssignment,
+          join: ug in UserGroup,
+          on: ug.user_group_id == sa.user_group_id,
+          where: sa.submission_id == ^submission.submission_id,
+          order_by: [asc: sa.stage_assignment_id],
+          select: %{
+            assignment_id: sa.stage_assignment_id,
+            user_id: sa.user_id,
+            user_group_id: sa.user_group_id,
+            role_id: ug.role_id
+          }
+      )
+
+    names = display_names(Enum.map(rows, & &1.user_id))
+    groups = group_names(Enum.map(rows, & &1.user_group_id), submission.locale)
+
+    Enum.map(rows, fn row ->
+      row
+      |> Map.put(:name, Map.get(names, row.user_id, "User #{row.user_id}"))
+      |> Map.put(:group_name, Map.get(groups, row.user_group_id, "Participant"))
+      |> Map.put(:removable?, row.role_id in assignable_roles())
+    end)
+  end
+
+  defp discussions(%Submission{} = submission) do
+    rows =
+      Repo.all(
+        from q in "queries",
+          join: n in "notes",
+          on: n.assoc_id == q.query_id and n.assoc_type == @assoc_query,
+          where: q.assoc_type == @assoc_submission and q.assoc_id == ^submission.submission_id,
+          order_by: [asc: q.seq, asc: n.note_id],
+          select: %{
+            query_id: q.query_id,
+            title: n.title,
+            contents: n.contents,
+            user_id: n.user_id,
+            date: n.date_created
+          }
+      )
+
+    names = display_names(Enum.map(rows, & &1.user_id))
+    Enum.map(rows, &Map.put(&1, :from, Map.get(names, &1.user_id, "User #{&1.user_id}")))
+  end
+
+  # Nama tampilan: nama depan + belakang dari user_settings, kalau tidak ada username.
+  defp display_names([]), do: %{}
+
+  defp display_names(user_ids) do
+    user_ids = Enum.uniq(user_ids)
+
+    usernames =
+      Map.new(
+        Repo.all(
+          from u in "users", where: u.user_id in ^user_ids, select: {u.user_id, u.username}
+        )
+      )
+
+    parts =
+      from(s in "user_settings",
+        where: s.user_id in ^user_ids and s.setting_name in ["givenName", "familyName"],
+        order_by: [asc: s.user_setting_id],
+        select: {s.user_id, s.setting_name, s.setting_value}
+      )
+      |> Repo.all()
+      |> Enum.reject(fn {_id, _name, value} -> value in [nil, ""] end)
+      |> Enum.group_by(&elem(&1, 0))
+
+    Map.new(user_ids, fn id ->
+      entries = Map.get(parts, id, [])
+      given = Enum.find_value(entries, fn {_i, n, v} -> if n == "givenName", do: v end)
+      family = Enum.find_value(entries, fn {_i, n, v} -> if n == "familyName", do: v end)
+
+      name = [given, family] |> Enum.reject(&is_nil/1) |> Enum.join(" ")
+      {id, if(name == "", do: Map.get(usernames, id, "User #{id}"), else: name)}
+    end)
+  end
+
+  defp group_names([], _locale), do: %{}
+
+  defp group_names(group_ids, locale) do
+    from(s in "user_group_settings",
+      where: s.user_group_id in ^Enum.uniq(group_ids) and s.setting_name == "name",
+      select: {s.user_group_id, s.locale, s.setting_value}
+    )
+    |> Repo.all()
+    |> Enum.group_by(&elem(&1, 0), fn {_id, l, v} -> {l, v} end)
+    |> Map.new(fn {id, values} ->
+      value =
+        case List.keyfind(values, locale || "", 0) do
+          {_l, v} when v not in [nil, ""] -> v
+          _ -> Enum.find_value(values, fn {_l, v} -> if v not in [nil, ""], do: v end)
+        end
+
+      {id, value || "Participant"}
+    end)
+  end
+
+  # --- penugasan editor -----------------------------------------------------
+
+  # Pilihan "Assign": user yang ada di grup editorial untuk tahap naskah ini
+  # dan belum ditugaskan. Nilai `"user_id:user_group_id"`.
+  defp assignable(%Submission{} = submission, participants) do
+    taken = MapSet.new(participants, &{&1.user_id, &1.user_group_id})
+    now = NaiveDateTime.utc_now()
+
+    candidates =
+      Repo.all(
+        from uug in "user_user_groups",
+          join: ug in UserGroup,
+          on: ug.user_group_id == uug.user_group_id,
+          join: ugs in "user_group_stage",
+          on:
+            ugs.user_group_id == ug.user_group_id and ugs.context_id == ^submission.context_id and
+              ugs.stage_id == ^submission.stage_id,
+          where:
+            ug.context_id == ^submission.context_id and ug.role_id in ^assignable_roles() and
+              (is_nil(uug.date_end) or uug.date_end > ^now),
+          select: {uug.user_id, uug.user_group_id},
+          distinct: true
+      )
+      |> Enum.reject(&MapSet.member?(taken, &1))
+
+    names = display_names(Enum.map(candidates, &elem(&1, 0)))
+    groups = group_names(Enum.map(candidates, &elem(&1, 1)), submission.locale)
+
+    candidates
+    |> Enum.map(fn {user_id, group_id} ->
+      %{
+        value: "#{user_id}:#{group_id}",
+        label: "#{Map.get(names, user_id)} (#{Map.get(groups, group_id)})"
+      }
+    end)
+    |> Enum.sort_by(& &1.label)
+  end
+
+  @doc """
+  Menugaskan user ke naskah dalam grup tertentu.
+
+  `:ok`, atau `{:error, :invalid}` (grup bukan editorial, user bukan anggota, atau
+  grup tidak boleh bekerja di tahap ini) / `{:error, :already_assigned}`.
+  """
+  def assign(%Submission{} = submission, user_id, user_group_id)
+      when is_integer(user_id) and is_integer(user_group_id) do
+    group = Repo.get(UserGroup, user_group_id)
+
+    cond do
+      not valid_assignment?(submission, group, user_id) ->
+        {:error, :invalid}
+
+      Repo.exists?(
+        from sa in StageAssignment,
+          where:
+            sa.submission_id == ^submission.submission_id and sa.user_id == ^user_id and
+                sa.user_group_id == ^user_group_id
+      ) ->
+        {:error, :already_assigned}
+
+      true ->
+        Repo.insert!(%StageAssignment{
+          submission_id: submission.submission_id,
+          user_group_id: user_group_id,
+          user_id: user_id,
+          date_assigned: NaiveDateTime.truncate(NaiveDateTime.utc_now(), :second),
+          recommend_only: 0,
+          can_change_metadata: group.permit_metadata_edit
+        })
+
+        :ok
+    end
+  end
+
+  def assign(_submission, _user_id, _user_group_id), do: {:error, :invalid}
+
+  defp valid_assignment?(_submission, nil, _user_id), do: false
+
+  defp valid_assignment?(%Submission{} = submission, %UserGroup{} = group, user_id) do
+    now = NaiveDateTime.utc_now()
+
+    group.context_id == submission.context_id and group.role_id in assignable_roles() and
+      Repo.exists?(
+        from uug in "user_user_groups",
+          where:
+            uug.user_id == ^user_id and uug.user_group_id == ^group.user_group_id and
+              (is_nil(uug.date_end) or uug.date_end > ^now)
+      ) and
+      Repo.exists?(
+        from ugs in "user_group_stage",
+          where:
+            ugs.user_group_id == ^group.user_group_id and ugs.context_id == ^submission.context_id and
+              ugs.stage_id == ^submission.stage_id
+      )
+  end
+
+  @doc "Mencabut penugasan editor. Penugasan author tidak bisa dicabut dari sini."
+  def unassign(%Submission{} = submission, assignment_id) when is_integer(assignment_id) do
+    {count, _} =
+      Repo.delete_all(
+        from sa in StageAssignment,
+          where:
+            sa.stage_assignment_id == ^assignment_id and
+              sa.submission_id == ^submission.submission_id and
+              sa.user_group_id in subquery(
+                from ug in UserGroup,
+                  where: ug.role_id in ^assignable_roles(),
+                  select: ug.user_group_id
+              )
+      )
+
+    if count == 1, do: :ok, else: {:error, :not_found}
+  end
+
+  def unassign(_submission, _assignment_id), do: {:error, :not_found}
+end

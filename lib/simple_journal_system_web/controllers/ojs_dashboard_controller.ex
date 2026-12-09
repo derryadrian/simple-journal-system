@@ -10,8 +10,13 @@ defmodule SimpleJournalSystemWeb.OjsDashboardController do
 
   alias SimpleJournalSystem.Submissions.AuthorDashboard
   alias SimpleJournalSystem.Submissions.EditorDashboard
+  alias SimpleJournalSystem.Submissions.Workflow
 
   plug :put_root_layout, html: {SimpleJournalSystemWeb.OjsLayouts, :dashboard}
+
+  def my_submissions(conn, %{"workflowSubmissionId" => id} = params) do
+    render_workflow(conn, id, params)
+  end
 
   def my_submissions(conn, params) do
     user = conn.assigns.current_scope.user
@@ -35,6 +40,10 @@ defmodule SimpleJournalSystemWeb.OjsDashboardController do
     end
   end
 
+  def editorial(conn, %{"workflowSubmissionId" => id} = params) do
+    render_workflow(conn, id, params)
+  end
+
   def editorial(conn, params) do
     user = conn.assigns.current_scope.user
     journal = conn.assigns.ojs_journal
@@ -55,6 +64,30 @@ defmodule SimpleJournalSystemWeb.OjsDashboardController do
       |> put_status(:forbidden)
       |> put_resp_content_type("text/plain")
       |> send_resp(403, "Forbidden")
+    end
+  end
+
+  # Halaman workflow satu naskah. Naskah yang tidak ada atau bukan hak user -> 404.
+  defp render_workflow(conn, id, _params) do
+    user = conn.assigns.current_scope.user
+    journal = conn.assigns.ojs_journal
+
+    with {submission_id, ""} <- Integer.parse(id),
+         {:ok, access} <- Workflow.access(journal, user, submission_id) do
+      data = Workflow.load(access)
+
+      render(conn, :workflow,
+        page_title: "Workflow ##{submission_id} - #{conn.assigns.ojs_journal_name}",
+        data: data,
+        mode: access.mode,
+        manage?: access.manage?
+      )
+    else
+      _ ->
+        conn
+        |> put_status(:not_found)
+        |> put_resp_content_type("text/plain")
+        |> send_resp(404, "Not Found")
     end
   end
 end

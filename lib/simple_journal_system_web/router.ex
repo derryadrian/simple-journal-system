@@ -178,6 +178,13 @@ defmodule SimpleJournalSystemWeb.Router do
     get "/dashboard/mySubmissions", OjsDashboardController, :my_submissions
     get "/dashboard/editorial", OjsDashboardController, :editorial
 
+    get "/workflow/access/:id", OjsWorkflowController, :access
+    post "/dashboard/editorial/:id/participants", OjsWorkflowController, :assign
+
+    delete "/dashboard/editorial/:id/participants/:assignment_id",
+           OjsWorkflowController,
+           :unassign
+
     get "/submission", OjsSubmissionController, :new
     post "/submission", OjsSubmissionController, :create
     get "/submission/wizard/:id", OjsSubmissionController, :wizard
