@@ -6,10 +6,13 @@ defmodule SimpleJournalSystemWeb.OjsDashboardHTML do
   use SimpleJournalSystemWeb, :html
 
   alias SimpleJournalSystem.Submissions.AuthorDashboard
+  alias SimpleJournalSystem.Submissions.EditorDashboard
 
   embed_templates "ojs_dashboard_html/*"
 
   def view_label(view_id), do: AuthorDashboard.view_label(view_id)
+
+  def editorial_view_label(view_id), do: EditorDashboard.view_label(view_id)
 
   @doc "Kelas CSS titik tahap (stage-submission, stage-review, ...)."
   def stage_class(1), do: "stage-submission"

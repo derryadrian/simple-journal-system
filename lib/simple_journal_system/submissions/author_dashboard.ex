@@ -88,6 +88,17 @@ defmodule SimpleJournalSystem.Submissions.AuthorDashboard do
     |> Enum.map(&to_row/1)
   end
 
+  @doc """
+  Baris tabel dashboard untuk daftar naskah (dipakai juga dashboard editor):
+  judul, nama penulis, dan nama tahap.
+  """
+  def build_rows(submissions) do
+    submissions
+    |> Enum.map(&%{submission: &1, round_status: nil})
+    |> add_titles_and_authors()
+    |> Enum.map(&to_row/1)
+  end
+
   @doc "Nama tahap seperti yang tampil di OJS."
   def stage_label(1), do: "Submission"
   def stage_label(3), do: "Review"
