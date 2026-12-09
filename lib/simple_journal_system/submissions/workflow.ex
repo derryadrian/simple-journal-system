@@ -20,6 +20,7 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
   alias SimpleJournalSystem.Submissions
   alias SimpleJournalSystem.Submissions.AuthorDashboard
   alias SimpleJournalSystem.Ojs.FileStage
+  alias SimpleJournalSystem.Reviews.Assignments, as: ReviewerAssignments
   alias SimpleJournalSystem.Reviews.ReviewRound
   alias SimpleJournalSystem.Submissions.AuthorFiles
   alias SimpleJournalSystem.Submissions.Decisions
@@ -89,6 +90,7 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
   def load(%{submission: submission, manage?: manage?, decide?: decide?}) do
     [row] = AuthorDashboard.build_rows([submission])
     participants = participants(submission)
+    round = last_round(submission)
     discussions = discussions(submission)
 
     %{
@@ -98,7 +100,12 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
       files: AuthorFiles.list(submission),
       review_files: AuthorFiles.list(submission, FileStage.review_file()),
       copyedit_files: AuthorFiles.list(submission, FileStage.final()),
-      review_round: last_round(submission),
+      decide?: decide?,
+      review_round: round,
+      reviewers: if(round, do: ReviewerAssignments.list(round), else: []),
+      reviewer_candidates:
+        if(round && decide?, do: ReviewerAssignments.candidates(submission, round), else: []),
+      review_defaults: ReviewerAssignments.defaults(submission),
       decisions: if(decide?, do: Decisions.available(submission), else: []),
       participants: participants,
       discussions: discussions,
@@ -176,10 +183,10 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
     Enum.map(rows, &Map.put(&1, :from, Map.get(names, &1.user_id, "User #{&1.user_id}")))
   end
 
-  # Nama tampilan: nama depan + belakang dari user_settings, kalau tidak ada username.
-  defp display_names([]), do: %{}
+  @doc "Nama tampilan: nama depan + belakang dari user_settings, kalau tidak ada username."
+  def display_names([]), do: %{}
 
-  defp display_names(user_ids) do
+  def display_names(user_ids) do
     user_ids = Enum.uniq(user_ids)
 
     usernames =

@@ -9,6 +9,7 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
 
   use SimpleJournalSystemWeb, :controller
 
+  alias SimpleJournalSystem.Reviews.Assignments, as: ReviewerAssignments
   alias SimpleJournalSystem.Submissions.Decisions
   alias SimpleJournalSystem.Submissions.Workflow
 
@@ -86,6 +87,69 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
       _ -> not_found(conn)
     end
   end
+
+  # Menugaskan reviewer ke review round berjalan.
+  def add_reviewer(conn, %{"id" => id} = params) do
+    with_decider(conn, id, fn submission, user, back ->
+      attrs = %{
+        reviewer_id: params["reviewer_id"],
+        review_method: blank_to_nil(params["review_method"]),
+        response_due: params["response_due"],
+        review_due: params["review_due"],
+        file_ids: parse_ids(params["file_ids"])
+      }
+
+      case ReviewerAssignments.assign(submission, user, attrs) do
+        {:ok, _} ->
+          conn |> put_flash(:info, "Reviewer assigned.") |> redirect(to: back)
+
+        {:error, reason} ->
+          conn |> put_flash(:error, reviewer_error(reason)) |> redirect(to: back)
+      end
+    end)
+  end
+
+  def remove_reviewer(conn, %{"id" => id, "review_id" => review_id}) do
+    with_decider(conn, id, fn submission, _user, back ->
+      with {rid, ""} <- Integer.parse(review_id),
+           :ok <- ReviewerAssignments.unassign(submission, rid) do
+        conn |> put_flash(:info, "Reviewer removed.") |> redirect(to: back)
+      else
+        _ -> conn |> put_flash(:error, "Could not remove that reviewer.") |> redirect(to: back)
+      end
+    end)
+  end
+
+  defp with_decider(conn, id, fun) do
+    user = conn.assigns.current_scope.user
+    journal = conn.assigns.ojs_journal
+
+    with {submission_id, ""} <- Integer.parse(id),
+         {:ok, %{submission: submission, decide?: decide?}} <-
+           Workflow.access(journal, user, submission_id) do
+      if decide? do
+        fun.(
+          submission,
+          user,
+          "/#{journal.path}/dashboard/editorial?workflowSubmissionId=#{submission_id}"
+        )
+      else
+        conn |> put_resp_content_type("text/plain") |> send_resp(403, "Forbidden")
+      end
+    else
+      _ -> not_found(conn)
+    end
+  end
+
+  defp blank_to_nil(""), do: nil
+  defp blank_to_nil(value), do: value
+
+  defp reviewer_error(:no_round), do: "This submission has no review round."
+  defp reviewer_error(:invalid_reviewer), do: "Please select a valid reviewer."
+  defp reviewer_error(:already_assigned), do: "That reviewer is already assigned to this round."
+  defp reviewer_error(:invalid_dates), do: "Please enter valid due dates."
+  defp reviewer_error(:invalid_method), do: "Please select a valid review method."
+  defp reviewer_error(_), do: "Could not assign that reviewer."
 
   defp parse_ids(ids) when is_list(ids) do
     for id <- ids, {n, ""} <- [Integer.parse(to_string(id))], do: n

@@ -41,7 +41,10 @@ defmodule SimpleJournalSystemWeb.OjsDashboardHTML do
   end
 
   @doc "Status review round yang dibaca editor."
-  def round_status(6), do: "Pending Reviewers"
-  def round_status(nil), do: "Pending Reviewers"
-  def round_status(_), do: "In progress"
+  def round_status(nil), do: SimpleJournalSystem.Ojs.ReviewRoundStatus.name(6)
+  def round_status(status), do: SimpleJournalSystem.Ojs.ReviewRoundStatus.name(status)
+
+  @doc "Tanggal untuk ditampilkan (YYYY-MM-DD), atau strip."
+  def short_date(nil), do: "—"
+  def short_date(%NaiveDateTime{} = dt), do: dt |> NaiveDateTime.to_date() |> Date.to_iso8601()
 end

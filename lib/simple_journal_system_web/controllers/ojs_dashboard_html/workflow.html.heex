@@ -134,6 +134,111 @@
             </table>
           </div>
 
+          <div :if={@data.review_round} class="wf-card" id="wf-reviewers">
+            <div class="wf-card-header">
+              <h2 class="wf-card-title">Reviewers</h2>
+            </div>
+            <p :if={@data.reviewers == []} class="wf-empty">No reviewers assigned.</p>
+            <table :if={@data.reviewers != []} class="wf-table">
+              <thead>
+                <tr>
+                  <th>Reviewer</th>
+                  <th>Method</th>
+                  <th>Response due</th>
+                  <th>Review due</th>
+                  <th>Status</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr :for={r <- @data.reviewers} id={"reviewer-#{r.review_id}"}>
+                  <td>{r.name}</td>
+                  <td>{r.method_name}</td>
+                  <td>{short_date(r.date_response_due)}</td>
+                  <td>{short_date(r.date_due)}</td>
+                  <td>{r.status}</td>
+                  <td>
+                    <form
+                      :if={@data.decide?}
+                      method="post"
+                      action={"/#{@ojs_journal.path}/dashboard/editorial/#{@data.submission.submission_id}/reviewers/#{r.review_id}"}
+                      class="wf-inline-form"
+                    >
+                      <input type="hidden" name="_method" value="delete" />
+                      <input
+                        type="hidden"
+                        name="_csrf_token"
+                        value={Plug.CSRFProtection.get_csrf_token()}
+                      />
+                      <button type="submit" class="wf-btn-link">Remove</button>
+                    </form>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            <details :if={@data.decide?} class="wf-action-panel" id="add-reviewer">
+              <summary class="wf-btn-action">Add Reviewer</summary>
+              <form
+                method="post"
+                action={"/#{@ojs_journal.path}/dashboard/editorial/#{@data.submission.submission_id}/reviewers"}
+                class="wf-action-form"
+              >
+                <input
+                  type="hidden"
+                  name="_csrf_token"
+                  value={Plug.CSRFProtection.get_csrf_token()}
+                />
+                <label class="wf-hint" for="reviewer_id">Reviewer</label>
+                <select name="reviewer_id" id="reviewer_id" class="wf-input-inline" required>
+                  <option value="">Select a reviewer</option>
+                  <option :for={c <- @data.reviewer_candidates} value={c.value}>{c.label}</option>
+                </select>
+
+                <label class="wf-hint" for="review_method">Review type</label>
+                <select name="review_method" id="review_method" class="wf-input-inline">
+                  <option
+                    :for={m <- [1, 2, 3]}
+                    value={m}
+                    selected={m == @data.review_defaults.review_method}
+                  >
+                    {SimpleJournalSystem.Ojs.ReviewMethod.name(m)}
+                  </option>
+                </select>
+
+                <label class="wf-hint" for="response_due">Response due date</label>
+                <input
+                  type="date"
+                  name="response_due"
+                  id="response_due"
+                  class="wf-input-inline"
+                  value={Date.to_iso8601(@data.review_defaults.response_due)}
+                  required
+                />
+
+                <label class="wf-hint" for="review_due">Review due date</label>
+                <input
+                  type="date"
+                  name="review_due"
+                  id="review_due"
+                  class="wf-input-inline"
+                  value={Date.to_iso8601(@data.review_defaults.review_due)}
+                  required
+                />
+
+                <div :if={@data.review_files != []}>
+                  <p class="wf-hint">Files the reviewer can see:</p>
+                  <label :for={f <- @data.review_files} class="wf-hint">
+                    <input type="checkbox" name="file_ids[]" value={f.submission_file_id} checked />
+                    {f.name}
+                  </label>
+                </div>
+
+                <button type="submit" class="wf-btn-action-primary">Assign Reviewer</button>
+              </form>
+            </details>
+          </div>
+
           <div :if={@data.copyedit_files != []} class="wf-card" id="wf-copyedit-files">
             <div class="wf-card-header">
               <h2 class="wf-card-title">Copyediting Files</h2>
