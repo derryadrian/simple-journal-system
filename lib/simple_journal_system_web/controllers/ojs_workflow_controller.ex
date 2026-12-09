@@ -9,6 +9,7 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
 
   use SimpleJournalSystemWeb, :controller
 
+  alias SimpleJournalSystem.Submissions.Decisions
   alias SimpleJournalSystem.Submissions.Workflow
 
   # /workflow/access/:id -> halaman workflow sesuai peran user.
@@ -55,6 +56,42 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
       end
     end)
   end
+
+  # Keputusan editor (Send for Review, Accept and Skip Review, Decline, ...).
+  def decide(conn, %{"id" => id} = params) do
+    user = conn.assigns.current_scope.user
+    journal = conn.assigns.ojs_journal
+
+    with {submission_id, ""} <- Integer.parse(id),
+         {:ok, %{submission: submission, decide?: decide?}} <-
+           Workflow.access(journal, user, submission_id) do
+      back = "/#{journal.path}/dashboard/editorial?workflowSubmissionId=#{submission_id}"
+
+      if decide? do
+        file_ids = parse_ids(params["file_ids"])
+
+        case Decisions.decide(submission, user, to_string(params["decision"]), file_ids) do
+          {:ok, _} ->
+            conn |> put_flash(:info, "Decision recorded.") |> redirect(to: back)
+
+          {:error, _} ->
+            conn
+            |> put_flash(:error, "That decision is not available for this submission.")
+            |> redirect(to: back)
+        end
+      else
+        conn |> put_resp_content_type("text/plain") |> send_resp(403, "Forbidden")
+      end
+    else
+      _ -> not_found(conn)
+    end
+  end
+
+  defp parse_ids(ids) when is_list(ids) do
+    for id <- ids, {n, ""} <- [Integer.parse(to_string(id))], do: n
+  end
+
+  defp parse_ids(_), do: []
 
   defp with_manager(conn, id, fun) do
     user = conn.assigns.current_scope.user

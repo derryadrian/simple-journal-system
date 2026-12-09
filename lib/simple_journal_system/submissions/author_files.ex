@@ -33,8 +33,8 @@ defmodule SimpleJournalSystem.Submissions.AuthorFiles do
     end)
   end
 
-  @doc "Daftar file naskah (stage submission) milik naskah ini."
-  def list(%Submission{} = submission) do
+  @doc "Daftar file naskah milik naskah ini pada tahap file tertentu (bawaan: submission)."
+  def list(%Submission{} = submission, file_stage \\ FileStage.submission()) do
     rows =
       Repo.all(
         from sf in SubmissionFile,
@@ -42,7 +42,7 @@ defmodule SimpleJournalSystem.Submissions.AuthorFiles do
           on: f.file_id == sf.file_id,
           where:
             sf.submission_id == ^submission.submission_id and
-              sf.file_stage == ^FileStage.submission(),
+              sf.file_stage == ^file_stage,
           order_by: [asc: sf.submission_file_id],
           select: %{
             submission_file_id: sf.submission_file_id,

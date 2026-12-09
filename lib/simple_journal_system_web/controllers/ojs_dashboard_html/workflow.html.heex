@@ -117,9 +117,69 @@
               </tbody>
             </table>
           </div>
+
+          <div :if={@data.review_round} class="wf-card" id="wf-review-round">
+            <div class="wf-card-header">
+              <h2 class="wf-card-title">Review Round {@data.review_round.round}</h2>
+            </div>
+            <p class="wf-hint">{round_status(@data.review_round.status)}</p>
+            <p :if={@data.review_files == []} class="wf-empty">No review files.</p>
+            <table :if={@data.review_files != []} class="wf-table" id="wf-review-files">
+              <tbody>
+                <tr :for={f <- @data.review_files}>
+                  <td>{f.name}</td>
+                  <td>{f.genre}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div :if={@data.copyedit_files != []} class="wf-card" id="wf-copyedit-files">
+            <div class="wf-card-header">
+              <h2 class="wf-card-title">Copyediting Files</h2>
+            </div>
+            <table class="wf-table">
+              <tbody>
+                <tr :for={f <- @data.copyedit_files}>
+                  <td>{f.name}</td>
+                  <td>{f.genre}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <div class="wf-col-side">
+          <div :if={@data.decisions != []} class="wf-card" id="wf-decisions">
+            <div class="wf-card-header">
+              <h2 class="wf-card-title">Decisions</h2>
+            </div>
+            <details :for={d <- @data.decisions} class="wf-action-panel" id={"decision-#{d.id}"}>
+              <summary class="wf-btn-action">{d.label}</summary>
+              <form
+                method="post"
+                action={"/#{@ojs_journal.path}/dashboard/editorial/#{@data.submission.submission_id}/decisions"}
+                class="wf-action-form"
+              >
+                <input
+                  type="hidden"
+                  name="_csrf_token"
+                  value={Plug.CSRFProtection.get_csrf_token()}
+                />
+                <input type="hidden" name="decision" value={d.id} />
+                <p class="wf-hint">{d.description}</p>
+                <div :if={d.files?}>
+                  <p class="wf-hint">Select the files to promote:</p>
+                  <label :for={f <- @data.files} class="wf-hint">
+                    <input type="checkbox" name="file_ids[]" value={f.submission_file_id} checked />
+                    {f.name}
+                  </label>
+                </div>
+                <button type="submit" class="wf-btn-action-primary">{d.label}</button>
+              </form>
+            </details>
+          </div>
+
           <div class="wf-card" id="wf-discussions">
             <div class="wf-card-header">
               <h2 class="wf-card-title">Discussions</h2>

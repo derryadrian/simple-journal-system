@@ -19,7 +19,10 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
   alias SimpleJournalSystem.Repo
   alias SimpleJournalSystem.Submissions
   alias SimpleJournalSystem.Submissions.AuthorDashboard
+  alias SimpleJournalSystem.Ojs.FileStage
+  alias SimpleJournalSystem.Reviews.ReviewRound
   alias SimpleJournalSystem.Submissions.AuthorFiles
+  alias SimpleJournalSystem.Submissions.Decisions
   alias SimpleJournalSystem.Submissions.EditorDashboard
   alias SimpleJournalSystem.Submissions.PublicationSetting
   alias SimpleJournalSystem.Submissions.StageAssignment
@@ -45,15 +48,18 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
         cond do
           EditorDashboard.editorial?(roles) and
               (EditorDashboard.unassigned_access?(roles) or editor_assigned?(submission, user)) ->
+            manage? = EditorDashboard.unassigned_access?(roles)
+
             {:ok,
              %{
                submission: submission,
                mode: :editor,
-               manage?: EditorDashboard.unassigned_access?(roles)
+               manage?: manage?,
+               decide?: Decisions.can_decide?(submission, user, manage?)
              }}
 
           Submissions.author_owns_submission?(submission.submission_id, user.user_id) ->
-            {:ok, %{submission: submission, mode: :author, manage?: false}}
+            {:ok, %{submission: submission, mode: :author, manage?: false, decide?: false}}
 
           true ->
             {:error, :not_found}
@@ -80,7 +86,7 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
   # --- data halaman ---------------------------------------------------------
 
   @doc "Data untuk halaman workflow dari hasil `access/3`."
-  def load(%{submission: submission, manage?: manage?}) do
+  def load(%{submission: submission, manage?: manage?, decide?: decide?}) do
     [row] = AuthorDashboard.build_rows([submission])
     participants = participants(submission)
     discussions = discussions(submission)
@@ -90,10 +96,23 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
       row: row,
       abstract: publication_text(submission, "abstract"),
       files: AuthorFiles.list(submission),
+      review_files: AuthorFiles.list(submission, FileStage.review_file()),
+      copyedit_files: AuthorFiles.list(submission, FileStage.final()),
+      review_round: last_round(submission),
+      decisions: if(decide?, do: Decisions.available(submission), else: []),
       participants: participants,
       discussions: discussions,
       assignable: if(manage?, do: assignable(submission, participants), else: [])
     }
+  end
+
+  defp last_round(%Submission{} = submission) do
+    Repo.one(
+      from r in ReviewRound,
+        where: r.submission_id == ^submission.submission_id,
+        order_by: [desc: r.round],
+        limit: 1
+    )
   end
 
   defp publication_text(%Submission{current_publication_id: nil}, _name), do: ""

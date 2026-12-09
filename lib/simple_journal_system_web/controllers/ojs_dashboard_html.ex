@@ -39,4 +39,9 @@ defmodule SimpleJournalSystemWeb.OjsDashboardHTML do
   def needs_editor?(participants) do
     not Enum.any?(participants, &(&1.role_id in [16, 17]))
   end
+
+  @doc "Status review round yang dibaca editor."
+  def round_status(6), do: "Pending Reviewers"
+  def round_status(nil), do: "Pending Reviewers"
+  def round_status(_), do: "In progress"
 end

@@ -180,6 +180,7 @@ defmodule SimpleJournalSystemWeb.Router do
 
     get "/workflow/access/:id", OjsWorkflowController, :access
     post "/dashboard/editorial/:id/participants", OjsWorkflowController, :assign
+    post "/dashboard/editorial/:id/decisions", OjsWorkflowController, :decide
 
     delete "/dashboard/editorial/:id/participants/:assignment_id",
            OjsWorkflowController,
