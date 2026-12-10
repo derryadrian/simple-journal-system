@@ -110,7 +110,12 @@
               </thead>
               <tbody>
                 <tr :for={f <- @data.files}>
-                  <td>{f.name}</td>
+                  <td>
+                    <a :if={@mode == :editor} href={file_path(@ojs_journal, @data.submission, f)}>
+                      {f.name}
+                    </a>
+                    <span :if={@mode != :editor}>{f.name}</span>
+                  </td>
                   <td>{f.genre}</td>
                   <td>{f.mimetype}</td>
                 </tr>
@@ -127,7 +132,12 @@
             <table :if={@data.review_files != []} class="wf-table" id="wf-review-files">
               <tbody>
                 <tr :for={f <- @data.review_files}>
-                  <td>{f.name}</td>
+                  <td>
+                    <a :if={@mode == :editor} href={file_path(@ojs_journal, @data.submission, f)}>
+                      {f.name}
+                    </a>
+                    <span :if={@mode != :editor}>{f.name}</span>
+                  </td>
                   <td>{f.genre}</td>
                 </tr>
               </tbody>
@@ -156,7 +166,20 @@
                   <td>{r.method_name}</td>
                   <td>{short_date(r.date_response_due)}</td>
                   <td>{short_date(r.date_due)}</td>
-                  <td>{r.status}</td>
+                  <td>
+                    {r.status}
+                    <div :if={r.recommendation_name} class="wf-hint">{r.recommendation_name}</div>
+                    <details
+                      :if={r.comments || r.private_comments}
+                      id={"review-comments-#{r.review_id}"}
+                    >
+                      <summary class="wf-hint">Comments</summary>
+                      <p :if={r.comments}><strong>For author and editor:</strong> {r.comments}</p>
+                      <p :if={r.private_comments}>
+                        <strong>For editor only:</strong> {r.private_comments}
+                      </p>
+                    </details>
+                  </td>
                   <td>
                     <form
                       :if={@data.decide?}
@@ -246,7 +269,12 @@
             <table class="wf-table">
               <tbody>
                 <tr :for={f <- @data.copyedit_files}>
-                  <td>{f.name}</td>
+                  <td>
+                    <a :if={@mode == :editor} href={file_path(@ojs_journal, @data.submission, f)}>
+                      {f.name}
+                    </a>
+                    <span :if={@mode != :editor}>{f.name}</span>
+                  </td>
                   <td>{f.genre}</td>
                 </tr>
               </tbody>

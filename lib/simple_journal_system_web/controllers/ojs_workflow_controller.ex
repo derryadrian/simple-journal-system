@@ -11,6 +11,7 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
 
   alias SimpleJournalSystem.Reviews.Assignments, as: ReviewerAssignments
   alias SimpleJournalSystem.Submissions.Decisions
+  alias SimpleJournalSystem.Submissions.FileStorage
   alias SimpleJournalSystem.Submissions.Workflow
 
   # /workflow/access/:id -> halaman workflow sesuai peran user.
@@ -56,6 +57,24 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
         _ -> conn |> put_flash(:error, "Could not remove that participant.") |> redirect(to: back)
       end
     end)
+  end
+
+  # Unduh file naskah (hanya untuk editor yang boleh membuka naskah ini).
+  def download(conn, %{"id" => id, "file_id" => file_id}) do
+    user = conn.assigns.current_scope.user
+    journal = conn.assigns.ojs_journal
+
+    with {submission_id, ""} <- Integer.parse(id),
+         {:ok, %{submission: submission, mode: :editor}} <-
+           Workflow.access(journal, user, submission_id),
+         {fid, ""} <- Integer.parse(file_id),
+         {:ok, %{path: path, name: name}} <- Workflow.downloadable_file(submission, fid),
+         {:ok, absolute} <- FileStorage.absolute_path(path) do
+      name = if Path.extname(name) == "", do: name <> Path.extname(path), else: name
+      send_download(conn, {:file, absolute}, filename: name)
+    else
+      _ -> not_found(conn)
+    end
   end
 
   # Keputusan editor (Send for Review, Accept and Skip Review, Decline, ...).

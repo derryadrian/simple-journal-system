@@ -60,7 +60,7 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowControllerTest do
     group_id
   end
 
-  defp wf_url(journal, submission, extra \\ ""),
+  defp wf_url(journal, submission, extra),
     do: "/#{journal.path}/dashboard/editorial/#{submission.submission_id}#{extra}"
 
   describe "GET /workflow/access/:id" do

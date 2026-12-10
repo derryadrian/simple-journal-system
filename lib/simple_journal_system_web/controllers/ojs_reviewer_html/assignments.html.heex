@@ -1,0 +1,63 @@
+<div class="reviewer-dashboard-container">
+  <aside class="reviewer-sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-header" data-ojs-collapse>
+        <span class="sidebar-title">My Assignments as Reviewer</span>
+      </div>
+
+      <ul class="sidebar-menu">
+        <li :for={{id, label} <- @views} class={if @current_view == id, do: "active"}>
+          <a href={"/#{@ojs_journal.path}/dashboard/reviewAssignments?currentViewId=#{id}"}>
+            <span class="badge">{Map.get(@counts, id, 0)}</span>
+            {label}
+          </a>
+        </li>
+      </ul>
+    </div>
+  </aside>
+
+  <div class="reviewer-main-content">
+    <h1 class="page-heading">
+      {view_label(@current_view)} ({length(@assignments)})
+    </h1>
+
+    <div class="submissions-table-wrapper">
+      <table class="submissions-table">
+        <thead>
+          <tr>
+            <th class="col-id">ID</th>
+            <th class="col-submissions">SUBMISSIONS</th>
+            <th class="col-stage">ROUND</th>
+            <th class="col-editorial">DUE</th>
+            <th class="col-stage">STATUS</th>
+            <th class="col-actions">ACTIONS</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr :if={@assignments == []}>
+            <td colspan="6" class="no-items">No Items</td>
+          </tr>
+          <tr :for={a <- @assignments} id={"review-#{a.review_id}"}>
+            <td class="col-id">{a.submission_id}</td>
+            <td class="col-submissions">
+              <span class="submission-title">{a.title}</span>
+            </td>
+            <td class="col-stage">Round {a.round}</td>
+            <td class="col-editorial">
+              Respond by {short_date(a.date_response_due)}, review by {short_date(a.date_due)}
+            </td>
+            <td class="col-stage">{a.status}</td>
+            <td class="col-actions">
+              <a
+                href={"/#{@ojs_journal.path}/reviewer/submission/#{a.review_id}"}
+                class="btn-view"
+              >
+                View
+              </a>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>

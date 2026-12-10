@@ -236,6 +236,44 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
     end)
   end
 
+  @doc """
+  File naskah (tahap submission, review, atau copyediting) yang boleh diunduh
+  editor. `{:ok, %{path, name}}` atau `:error`.
+  """
+  def downloadable_file(%Submission{} = submission, submission_file_id)
+      when is_integer(submission_file_id) do
+    stages = [FileStage.submission(), FileStage.review_file(), FileStage.final()]
+
+    row =
+      Repo.one(
+        from sf in SimpleJournalSystem.Submissions.SubmissionFile,
+          join: f in SimpleJournalSystem.Submissions.File,
+          on: f.file_id == sf.file_id,
+          where:
+            sf.submission_file_id == ^submission_file_id and
+              sf.submission_id == ^submission.submission_id and sf.file_stage in ^stages,
+          select: %{path: f.path, submission_file_id: sf.submission_file_id}
+      )
+
+    case row do
+      nil ->
+        :error
+
+      %{path: path} ->
+        name =
+          Repo.one(
+            from s in "submission_file_settings",
+              where: s.submission_file_id == ^submission_file_id and s.setting_name == "name",
+              select: s.setting_value,
+              limit: 1
+          )
+
+        {:ok, %{path: path, name: name || "file-#{submission_file_id}"}}
+    end
+  end
+
+  def downloadable_file(_submission, _id), do: :error
+
   # --- penugasan editor -----------------------------------------------------
 
   # Pilihan "Assign": user yang ada di grup editorial untuk tahap naskah ini

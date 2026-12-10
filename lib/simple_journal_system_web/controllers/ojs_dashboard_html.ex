@@ -47,4 +47,9 @@ defmodule SimpleJournalSystemWeb.OjsDashboardHTML do
   @doc "Tanggal untuk ditampilkan (YYYY-MM-DD), atau strip."
   def short_date(nil), do: "—"
   def short_date(%NaiveDateTime{} = dt), do: dt |> NaiveDateTime.to_date() |> Date.to_iso8601()
+
+  @doc "Tautan unduh file naskah untuk editor."
+  def file_path(journal, submission, file) do
+    "/#{journal.path}/dashboard/editorial/#{submission.submission_id}/files/#{file.submission_file_id}"
+  end
 end

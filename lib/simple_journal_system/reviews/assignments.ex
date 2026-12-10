@@ -20,12 +20,14 @@ defmodule SimpleJournalSystem.Reviews.Assignments do
   alias SimpleJournalSystem.Ojs.FileStage
   alias SimpleJournalSystem.Ojs.ReviewAssignmentConsidered
   alias SimpleJournalSystem.Ojs.ReviewMethod
+  alias SimpleJournalSystem.Ojs.ReviewRecommendation
   alias SimpleJournalSystem.Ojs.ReviewRoundStatus
   alias SimpleJournalSystem.Repo
   alias SimpleJournalSystem.Reviews.ReviewAssignment
   alias SimpleJournalSystem.Reviews.ReviewRound
   alias SimpleJournalSystem.Submissions.StageAssignment
   alias SimpleJournalSystem.Submissions.Submission
+  alias SimpleJournalSystem.Submissions.SubmissionComment
   alias SimpleJournalSystem.Submissions.SubmissionFile
   alias SimpleJournalSystem.Submissions.Workflow
 
@@ -68,6 +70,7 @@ defmodule SimpleJournalSystem.Reviews.Assignments do
       )
 
     names = Workflow.display_names(Enum.map(rows, & &1.reviewer_id))
+    comments = review_comments(Enum.map(rows, & &1.review_id))
 
     Enum.map(rows, fn a ->
       %{
@@ -78,9 +81,25 @@ defmodule SimpleJournalSystem.Reviews.Assignments do
         method_name: ReviewMethod.name(a.review_method),
         date_response_due: a.date_response_due,
         date_due: a.date_due,
-        status: assignment_status(a)
+        status: assignment_status(a),
+        recommendation: a.recommendation,
+        recommendation_name: a.recommendation && ReviewRecommendation.name(a.recommendation),
+        comments: Map.get(comments, {a.review_id, 1}),
+        private_comments: Map.get(comments, {a.review_id, 0})
       }
     end)
+  end
+
+  # Komentar reviewer per penugasan: %{{review_id, viewable} => teks}.
+  defp review_comments([]), do: %{}
+
+  defp review_comments(review_ids) do
+    from(c in SubmissionComment,
+      where: c.assoc_id in ^review_ids and c.comment_type == 2,
+      select: {c.assoc_id, c.viewable, c.comments}
+    )
+    |> Repo.all()
+    |> Map.new(fn {id, viewable, text} -> {{id, viewable}, text} end)
   end
 
   @doc "Reviewer yang masih bisa dipilih untuk round ini: `[%{value, label}]`."

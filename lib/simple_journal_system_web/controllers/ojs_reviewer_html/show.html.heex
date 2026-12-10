@@ -1,0 +1,157 @@
+<div class="editor-dashboard-container workflow-page" id="reviewer-page">
+  <div class="editor-main-content">
+    <div class="wf-header">
+      <div class="wf-header-main">
+        <h1 class="wf-title">{@detail.title}</h1>
+        <div class="wf-meta">
+          <span class="wf-meta-id">#{@detail.submission.submission_id}</span>
+          <span>Review Round {@detail.assignment.round}</span>
+        </div>
+      </div>
+      <div class="wf-header-side">
+        <span class="wf-status-badge">{@detail.status}</span>
+        <a href={"/#{@ojs_journal.path}/dashboard/reviewAssignments"} class="wf-nav-link">
+          &larr; Back to assignments
+        </a>
+      </div>
+    </div>
+
+    <div :if={@detail.step != :declined} class="wf-nav-row">
+      <span
+        :for={{n, label} <- steps()}
+        class={"wf-nav-link #{if n == @detail.step, do: "wf-stage-active"}"}
+      >
+        {n}. {label}
+      </span>
+    </div>
+
+    <div class="wf-panel">
+      <div :if={@detail.step == :declined} class="wf-card" id="review-declined">
+        <div class="wf-card-header">
+          <h2 class="wf-card-title">Review declined</h2>
+        </div>
+        <p>You declined this review request. Thank you for letting the editors know.</p>
+      </div>
+
+      <div :if={@detail.step == 1} class="wf-card" id="review-step-1">
+        <div class="wf-card-header">
+          <h2 class="wf-card-title">Request for Review</h2>
+        </div>
+        <p>
+          You have been asked to review the submission below. Please respond by <strong>{short_date(@detail.assignment.date_response_due)}</strong>.
+          The review is due by <strong>{short_date(@detail.assignment.date_due)}</strong>.
+        </p>
+        <h3 class="wf-subcard-title">{@detail.title}</h3>
+        <p :if={@detail.abstract != ""}>{@detail.abstract}</p>
+
+        <form
+          method="post"
+          action={"/#{@ojs_journal.path}/reviewer/submission/#{@detail.assignment.review_id}/accept"}
+          class="wf-action-form"
+        >
+          <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+          <p class="wf-hint">Competing interests</p>
+          <label class="wf-hint">
+            <input type="radio" name="competing" value="no" checked />
+            I have no competing interests
+          </label>
+          <label class="wf-hint">
+            <input type="radio" name="competing" value="yes" /> I have competing interests
+          </label>
+          <textarea name="competing_interests" rows="3" class="wf-input-inline"></textarea>
+          <button type="submit" class="wf-btn-action-primary" id="accept-review">
+            Accept Review, Continue to Step #2
+          </button>
+        </form>
+
+        <form
+          method="post"
+          action={"/#{@ojs_journal.path}/reviewer/submission/#{@detail.assignment.review_id}/decline"}
+          class="wf-action-form"
+        >
+          <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+          <button type="submit" class="wf-btn-action-danger" id="decline-review">
+            Decline Review Request
+          </button>
+        </form>
+      </div>
+
+      <div :if={@detail.step == 2} class="wf-card" id="review-step-2">
+        <div class="wf-card-header">
+          <h2 class="wf-card-title">Reviewer Guidelines</h2>
+        </div>
+        <p :if={@guidelines in [nil, ""]} class="wf-empty">
+          The journal has not set any review guidelines.
+        </p>
+        <div :if={@guidelines not in [nil, ""]} id="review-guidelines">{@guidelines}</div>
+
+        <form
+          method="post"
+          action={"/#{@ojs_journal.path}/reviewer/submission/#{@detail.assignment.review_id}/guidelines"}
+          class="wf-action-form"
+        >
+          <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+          <button type="submit" class="wf-btn-action-primary" id="continue-guidelines">
+            Continue to Step #3
+          </button>
+        </form>
+      </div>
+
+      <div :if={@detail.step == 3} class="wf-card" id="review-step-3">
+        <div class="wf-card-header">
+          <h2 class="wf-card-title">Download and Review</h2>
+        </div>
+
+        <h3 class="wf-subcard-title">Files to review</h3>
+        <p :if={@detail.files == []} class="wf-empty">No files were made available.</p>
+        <ul :if={@detail.files != []} id="review-files">
+          <li :for={f <- @detail.files}>
+            <a href={"/#{@ojs_journal.path}/reviewer/submission/#{@detail.assignment.review_id}/files/#{f.submission_file_id}"}>
+              {f.name}
+            </a>
+          </li>
+        </ul>
+
+        <form
+          method="post"
+          action={"/#{@ojs_journal.path}/reviewer/submission/#{@detail.assignment.review_id}/submit"}
+          class="wf-action-form"
+        >
+          <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+
+          <label class="wf-hint" for="comments">Review for the author and editor</label>
+          <textarea name="comments" id="comments" rows="8" class="wf-input-inline">{@detail.comments}</textarea>
+
+          <label class="wf-hint" for="comments_private">Confidential comments for the editor</label>
+          <textarea name="comments_private" id="comments_private" rows="4" class="wf-input-inline">{@detail.private_comments}</textarea>
+
+          <label class="wf-hint" for="recommendation">Recommendation</label>
+          <select name="recommendation" id="recommendation" class="wf-input-inline" required>
+            <option value="">Choose One</option>
+            <option :for={{value, label} <- @detail.recommendations} value={value}>
+              {label}
+            </option>
+          </select>
+
+          <button type="submit" class="wf-btn-action-primary" id="submit-review">
+            Submit Review
+          </button>
+        </form>
+      </div>
+
+      <div :if={@detail.step == 4} class="wf-card" id="review-step-4">
+        <div class="wf-card-header">
+          <h2 class="wf-card-title">Review Submitted</h2>
+        </div>
+        <p>
+          Thank you for completing your review. The editors have been notified.
+        </p>
+        <p class="wf-hint">Submitted on {short_date(@detail.assignment.date_completed)}</p>
+        <div :if={@detail.comments != ""}>
+          <h3 class="wf-subcard-title">Your review</h3>
+          <p>{@detail.comments}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

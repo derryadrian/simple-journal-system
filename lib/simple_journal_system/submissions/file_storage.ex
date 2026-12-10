@@ -57,6 +57,23 @@ defmodule SimpleJournalSystem.Submissions.FileStorage do
   defp validate_content(".pdf", path), do: validate_pdf(path)
   defp validate_content(_extension, _path), do: :ok
 
+  @doc """
+  Lokasi file di disk untuk path relatif dari database, atau `:error` bila path
+  keluar dari folder unggahan atau file tidak ada.
+  """
+  def absolute_path(relative_path) when is_binary(relative_path) do
+    upload_dir = Path.expand(Application.fetch_env!(:simple_journal_system, :upload_dir))
+    path = Path.expand(relative_path, upload_dir)
+
+    if String.starts_with?(path, upload_dir <> "/") and File.regular?(path) do
+      {:ok, path}
+    else
+      :error
+    end
+  end
+
+  def absolute_path(_), do: :error
+
   def delete(relative_path) do
     upload_dir = Application.fetch_env!(:simple_journal_system, :upload_dir)
     path = Path.expand(relative_path, upload_dir)
