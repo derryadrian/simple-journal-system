@@ -169,6 +169,13 @@ defmodule SimpleJournalSystemWeb.Router do
     pipe_through [:ojs_browser, :ojs_journal_guard]
 
     get "/about/privacy", OjsJournalController, :privacy
+
+    get "/issue/current", OjsPublicController, :current
+    get "/issue/archive", OjsPublicController, :archive
+    get "/issue/view/:issue_id", OjsPublicController, :issue
+    get "/article/view/:id", OjsPublicController, :article
+    get "/article/download/:id/:galley_id", OjsPublicController, :download
+    get "/", OjsPublicController, :home
   end
 
   # Dashboard OJS (wajib login).

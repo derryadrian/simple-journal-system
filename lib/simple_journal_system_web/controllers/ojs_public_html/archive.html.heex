@@ -1,0 +1,18 @@
+<OjsJournalHTML.journal_header journal_path={@journal_path} ojs_journal_name={@ojs_journal_name} />
+
+<div class="journal-content" id="public-archive">
+  <div class="container">
+    <div class="content-wrapper">
+      <h2 class="section-heading">Archives</h2>
+
+      <p :if={@issues == []} class="about-content">No issues have been published yet.</p>
+
+      <ul :if={@issues != []} class="pub-issue-list">
+        <li :for={i <- @issues} id={"issue-#{i.issue.issue_id}"}>
+          <a href={"/#{@journal_path}/issue/view/#{i.issue.issue_id}"}>{i.label}</a>
+          <span class="pub-date">{short_date(i.issue.date_published)}</span>
+        </li>
+      </ul>
+    </div>
+  </div>
+</div>

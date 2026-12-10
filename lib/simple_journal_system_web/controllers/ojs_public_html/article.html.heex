@@ -1,0 +1,34 @@
+<OjsJournalHTML.journal_header journal_path={@journal_path} ojs_journal_name={@ojs_journal_name} />
+
+<div class="journal-content" id="public-article">
+  <div class="container">
+    <div class="content-wrapper">
+      <p class="pub-breadcrumb">
+        <a href={"/#{@journal_path}/issue/view/#{@article.issue.issue_id}"}>
+          {@article.issue_label}
+        </a>
+      </p>
+      <h2 class="section-heading">{@article.title}</h2>
+      <p :if={@article.authors != ""} class="pub-article-authors">{@article.authors}</p>
+
+      <div :if={@article.abstract} class="about-content" id="article-abstract">
+        <h3 class="pub-issue-title">Abstract</h3>
+        <p>{@article.abstract}</p>
+      </div>
+
+      <p :if={@article.date_published} class="pub-date">
+        Published: {short_date(@article.date_published)}
+      </p>
+
+      <p class="pub-article-galleys" id="article-galleys">
+        <a
+          :for={g <- @article.galleys}
+          href={"/#{@journal_path}/article/download/#{@article.submission_id}/#{g.galley_id}"}
+          class="pub-galley"
+        >
+          {g.label}
+        </a>
+      </p>
+    </div>
+  </div>
+</div>
