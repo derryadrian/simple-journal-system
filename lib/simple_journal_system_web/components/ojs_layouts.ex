@@ -9,7 +9,39 @@ defmodule SimpleJournalSystemWeb.OjsLayouts do
 
   use SimpleJournalSystemWeb, :html
 
+  alias SimpleJournalSystem.Reviews.ReviewerFlow
+  alias SimpleJournalSystem.Submissions.EditorDashboard
+
   embed_templates "ojs_layouts/*"
+
+  @doc """
+  Menu dashboard sesuai role user di jurnal ini: `[%{id, label, path}]`.
+  My Submissions selalu ada; Editorial untuk editor/manager/assistant;
+  Review Assignments untuk reviewer; Issues untuk admin/manager.
+  """
+  def dashboard_links(user, journal) do
+    base = "/#{journal.path}/dashboard"
+    roles = EditorDashboard.roles(user.user_id, journal.journal_id)
+
+    [
+      EditorDashboard.editorial?(roles) &&
+        %{id: "editorial", label: "Editorial", path: base <> "/editorial"},
+      %{id: "submissions", label: "My Submissions", path: base <> "/mySubmissions"},
+      ReviewerFlow.reviewer?(user.user_id, journal.journal_id) &&
+        %{id: "reviews", label: "Review Assignments", path: base <> "/reviewAssignments"},
+      EditorDashboard.unassigned_access?(roles) &&
+        %{id: "issues", label: "Issues", path: base <> "/issues"}
+    ]
+    |> Enum.filter(& &1)
+  end
+
+  @doc "Halaman dashboard utama user di jurnal ini."
+  def dashboard_home(user, journal) do
+    case dashboard_links(user, journal) do
+      [%{path: path} | _] -> path
+      [] -> "/#{journal.path}/dashboard/mySubmissions"
+    end
+  end
 
   @doc "Huruf awal nama user untuk tombol avatar."
   def user_initial(user) do

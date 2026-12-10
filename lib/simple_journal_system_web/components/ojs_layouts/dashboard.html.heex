@@ -16,6 +16,13 @@
         <h1 class="dashboard-journal-title">{@ojs_journal_name}</h1>
       </div>
 
+      <nav class="dashboard-nav" id="dashboard-nav">
+        <a :for={l <- dashboard_links(@current_scope.user, @ojs_journal)} href={l.path}>
+          {l.label}
+        </a>
+        <a href={"/#{@ojs_journal.path}"}>View Site</a>
+      </nav>
+
       <div class="dashboard-header-right">
         <div class="user-dropdown">
           <button

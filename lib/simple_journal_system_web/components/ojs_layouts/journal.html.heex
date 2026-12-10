@@ -28,7 +28,7 @@
               </button>
 
               <div class="user-dropdown-menu">
-                <a href="/" class="dropdown-item">Dashboard</a>
+                <a href={dashboard_home(scope.user, @ojs_journal)} class="dropdown-item">Dashboard</a>
                 <a href="/users/settings" class="dropdown-item">View Profile</a>
                 <.link href="/users/log-out" method="delete" class="dropdown-item">Logout</.link>
               </div>

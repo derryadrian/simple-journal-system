@@ -23105,3 +23105,8 @@ body.ojs-ss-body {
 .pub-issue-list li { padding: 10px 0; border-bottom: 1px solid #e0e0e0; }
 .pub-date { margin-left: 10px; color: #777; font-size: 13px; }
 .pub-breadcrumb { margin: 0 0 8px 0; font-size: 14px; }
+
+/* Menu dashboard */
+.dashboard-nav { display: flex; gap: 18px; align-items: center; flex: 1; margin-left: 24px; }
+.dashboard-nav a { color: inherit; text-decoration: none; font-size: 14px; opacity: 0.85; }
+.dashboard-nav a:hover { opacity: 1; text-decoration: underline; }
