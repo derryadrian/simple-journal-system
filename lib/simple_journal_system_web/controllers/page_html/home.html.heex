@@ -10,34 +10,22 @@
     <div class="bg-white border-x border-gray-200 min-h-[500px]">
       <!-- Blank Top Section Spacer/Banner Area -->
       <div class="h-24 border-b border-gray-200"></div>
-      <!-- Journal Item 1 -->
-      <div class="p-8 border-b border-gray-200">
-        <h2 class="text-lg font-bold text-[#1b629b] mb-3">
-          bebas
-        </h2>
+      <p :if={@journals == []} class="p-8 text-gray-500" id="no-journals">
+        No journals are available.
+      </p>
+
+      <div :for={j <- @journals} class="p-8 border-b border-gray-200" id={"journal-#{j.path}"}>
+        <h2 class="text-lg font-bold text-[#1b629b] mb-3">{j.name}</h2>
 
         <div class="flex space-x-4 text-sm">
-          <.link href="#" class="text-[#1b629b] hover:underline font-medium">
+          <.link href={"/#{j.path}"} class="text-[#1b629b] hover:underline font-medium">
             View Journal
           </.link>
 
-          <.link href="#" class="text-[#1b629b] hover:underline font-medium">
-            Current Issue
-          </.link>
-        </div>
-      </div>
-      <!-- Journal Item 2 -->
-      <div class="p-8 border-b border-gray-200">
-        <h2 class="text-lg font-bold text-[#1b629b] mb-3">
-          bebas2
-        </h2>
-
-        <div class="flex space-x-4 text-sm">
-          <.link href="#" class="text-[#1b629b] hover:underline font-medium">
-            View Journal
-          </.link>
-
-          <.link href="#" class="text-[#1b629b] hover:underline font-medium">
+          <.link
+            href={"/#{j.path}/issue/current"}
+            class="text-[#1b629b] hover:underline font-medium"
+          >
             Current Issue
           </.link>
         </div>

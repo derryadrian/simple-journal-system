@@ -14,6 +14,16 @@ defmodule SimpleJournalSystemWeb.PageController do
         Journals.list_enabled_journals()
       end
 
-    render(conn, :home, current_journal: current_journal, user_journals: user_journals)
+    # Daftar jurnal di halaman utama: semua jurnal aktif, dengan nama dan alamatnya.
+    journals =
+      Enum.map(Journals.list_enabled_journals(), fn j ->
+        %{path: j.path, name: Journals.get_journal_name(j)}
+      end)
+
+    render(conn, :home,
+      current_journal: current_journal,
+      user_journals: user_journals,
+      journals: journals
+    )
   end
 end
