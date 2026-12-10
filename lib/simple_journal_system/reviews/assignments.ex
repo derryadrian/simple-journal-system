@@ -213,11 +213,30 @@ defmodule SimpleJournalSystem.Reviews.Assignments do
 
   def unassign(_submission, _review_id), do: {:error, :not_found}
 
+  # Status yang ditetapkan oleh keputusan editor atau revisi author: tidak boleh
+  # ditimpa hasil hitung penugasan reviewer.
+  @decided_statuses [1, 2, 4, 5, 11, 15]
+
   @doc """
-  Menghitung ulang status review round dari penugasan di dalamnya
-  (pending reviewers, pending reviews, reviews ready, reviews overdue).
+  Menghitung ulang status review round dari penugasan di dalamnya, kecuali
+  round yang statusnya sudah ditetapkan keputusan editor (revisi, resubmit,
+  accepted, declined).
   """
   def refresh_round_status(%ReviewRound{} = round) do
+    round = Repo.get!(ReviewRound, round.review_round_id)
+
+    if round.status in @decided_statuses do
+      round
+    else
+      recalculate_round_status(round)
+    end
+  end
+
+  @doc """
+  Menghitung ulang status dari penugasan reviewer (pending reviewers, pending
+  reviews, reviews ready, reviews overdue), apa pun status sebelumnya.
+  """
+  def recalculate_round_status(%ReviewRound{} = round) do
     active =
       Repo.all(
         from a in ReviewAssignment,

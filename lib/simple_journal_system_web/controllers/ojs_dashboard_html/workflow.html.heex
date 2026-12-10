@@ -69,7 +69,10 @@
       </div>
       <div class="wf-header-side">
         <span class="wf-stage-pill">{@data.row.stage_name}</span>
-        <span :if={needs_editor?(@data.participants)} class="wf-status-badge wf-status-warn">
+        <span
+          :if={@mode == :editor and needs_editor?(@data.participants)}
+          class="wf-status-badge wf-status-warn"
+        >
           Needs editor
         </span>
       </div>
@@ -144,7 +147,7 @@
             </table>
           </div>
 
-          <div :if={@data.review_round} class="wf-card" id="wf-reviewers">
+          <div :if={@data.review_round && @mode == :editor} class="wf-card" id="wf-reviewers">
             <div class="wf-card-header">
               <h2 class="wf-card-title">Reviewers</h2>
             </div>
@@ -262,6 +265,75 @@
             </details>
           </div>
 
+          <div
+            :if={@data.revision_files != [] or @data.can_upload_revisions?}
+            class="wf-card"
+            id="wf-revisions"
+          >
+            <div class="wf-card-header">
+              <h2 class="wf-card-title">Revisions</h2>
+            </div>
+            <p :if={@data.revision_files == []} class="wf-empty">No revisions uploaded.</p>
+            <table :if={@data.revision_files != []} class="wf-table" id="wf-revision-files">
+              <tbody>
+                <tr :for={f <- @data.revision_files}>
+                  <td>
+                    <a :if={@mode == :editor} href={file_path(@ojs_journal, @data.submission, f)}>
+                      {f.name}
+                    </a>
+                    <span :if={@mode != :editor}>{f.name}</span>
+                  </td>
+                  <td>{f.genre}</td>
+                  <td>
+                    <form
+                      :if={@data.can_upload_revisions?}
+                      method="post"
+                      action={"/#{@ojs_journal.path}/dashboard/mySubmissions/#{@data.submission.submission_id}/revisions/#{f.submission_file_id}"}
+                      class="wf-inline-form"
+                    >
+                      <input type="hidden" name="_method" value="delete" />
+                      <input
+                        type="hidden"
+                        name="_csrf_token"
+                        value={Plug.CSRFProtection.get_csrf_token()}
+                      />
+                      <button type="submit" class="wf-btn-link">Remove</button>
+                    </form>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            <form
+              :if={@data.can_upload_revisions?}
+              method="post"
+              enctype="multipart/form-data"
+              id="revision-upload"
+              action={"/#{@ojs_journal.path}/dashboard/mySubmissions/#{@data.submission.submission_id}/revisions"}
+              class="wf-action-form"
+            >
+              <input
+                type="hidden"
+                name="_csrf_token"
+                value={Plug.CSRFProtection.get_csrf_token()}
+              />
+              <label class="wf-hint" for="revision_genre">Article component</label>
+              <select name="genre_id" id="revision_genre" class="wf-input-inline" required>
+                <option value="">Select</option>
+                <option :for={g <- @data.genres} value={g.id}>{g.name}</option>
+              </select>
+              <input type="file" name="file" required />
+              <button type="submit" class="wf-btn-action-primary">Upload Revision</button>
+            </form>
+          </div>
+
+          <div :if={@data.author_comments != []} class="wf-card" id="wf-reviewer-comments">
+            <div class="wf-card-header">
+              <h2 class="wf-card-title">Reviewer Comments</h2>
+            </div>
+            <p :for={c <- @data.author_comments} class="wf-comment">{c}</p>
+          </div>
+
           <div :if={@data.copyedit_files != []} class="wf-card" id="wf-copyedit-files">
             <div class="wf-card-header">
               <h2 class="wf-card-title">Copyediting Files</h2>
@@ -303,7 +375,10 @@
                 <p class="wf-hint">{d.description}</p>
                 <div :if={d.files?}>
                   <p class="wf-hint">Select the files to promote:</p>
-                  <label :for={f <- @data.files} class="wf-hint">
+                  <label
+                    :for={f <- Map.get(@data.decision_files, d.id, @data.files)}
+                    class="wf-hint"
+                  >
                     <input type="checkbox" name="file_ids[]" value={f.submission_file_id} checked />
                     {f.name}
                   </label>

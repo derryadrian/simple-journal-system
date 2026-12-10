@@ -179,6 +179,12 @@ defmodule SimpleJournalSystemWeb.Router do
     get "/dashboard/editorial", OjsDashboardController, :editorial
     get "/dashboard/reviewAssignments", OjsReviewerController, :assignments
 
+    post "/dashboard/mySubmissions/:id/revisions", OjsWorkflowController, :upload_revision
+
+    delete "/dashboard/mySubmissions/:id/revisions/:file_id",
+           OjsWorkflowController,
+           :delete_revision
+
     get "/reviewer/submission/:review_id", OjsReviewerController, :show
     post "/reviewer/submission/:review_id/accept", OjsReviewerController, :accept
     post "/reviewer/submission/:review_id/decline", OjsReviewerController, :decline

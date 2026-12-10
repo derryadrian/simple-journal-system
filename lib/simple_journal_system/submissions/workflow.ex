@@ -22,6 +22,7 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
   alias SimpleJournalSystem.Ojs.FileStage
   alias SimpleJournalSystem.Reviews.Assignments, as: ReviewerAssignments
   alias SimpleJournalSystem.Reviews.ReviewRound
+  alias SimpleJournalSystem.Reviews.Revisions
   alias SimpleJournalSystem.Submissions.AuthorFiles
   alias SimpleJournalSystem.Submissions.Decisions
   alias SimpleJournalSystem.Submissions.EditorDashboard
@@ -87,7 +88,7 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
   # --- data halaman ---------------------------------------------------------
 
   @doc "Data untuk halaman workflow dari hasil `access/3`."
-  def load(%{submission: submission, manage?: manage?, decide?: decide?}) do
+  def load(%{submission: submission, manage?: manage?, decide?: decide?, mode: mode}) do
     [row] = AuthorDashboard.build_rows([submission])
     participants = participants(submission)
     round = last_round(submission)
@@ -101,8 +102,14 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
       review_files: AuthorFiles.list(submission, FileStage.review_file()),
       copyedit_files: AuthorFiles.list(submission, FileStage.final()),
       decide?: decide?,
+      revision_files: Revisions.list(submission),
+      can_upload_revisions?: mode == :author and Revisions.open?(submission),
+      genres: AuthorFiles.genres(submission.context_id, submission.locale),
+      author_comments: if(mode == :author, do: author_review_comments(submission), else: []),
+      decision_files: decision_files(submission),
       review_round: round,
-      reviewers: if(round, do: ReviewerAssignments.list(round), else: []),
+      # Daftar reviewer (nama dan komentar rahasia) hanya untuk editor.
+      reviewers: if(round && mode == :editor, do: ReviewerAssignments.list(round), else: []),
       reviewer_candidates:
         if(round && decide?, do: ReviewerAssignments.candidates(submission, round), else: []),
       review_defaults: ReviewerAssignments.defaults(submission),
@@ -110,6 +117,29 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
       participants: participants,
       discussions: discussions,
       assignable: if(manage?, do: assignable(submission, participants), else: [])
+    }
+  end
+
+  # Komentar reviewer yang boleh dibaca author, tanpa identitas reviewer.
+  defp author_review_comments(%Submission{} = submission) do
+    Repo.all(
+      from c in SimpleJournalSystem.Submissions.SubmissionComment,
+        where:
+          c.submission_id == ^submission.submission_id and c.comment_type == 2 and
+            c.viewable == 1 and not is_nil(c.comments) and c.comments != "",
+        order_by: [asc: c.comment_id],
+        select: c.comments
+    )
+  end
+
+  # File yang bisa dipilih editor untuk tiap keputusan.
+  defp decision_files(%Submission{} = submission) do
+    review = AuthorFiles.list(submission, FileStage.review_file())
+    revisions = AuthorFiles.list(submission, FileStage.review_revision())
+
+    %{
+      "accept" => review ++ revisions,
+      "new_round" => revisions
     }
   end
 
