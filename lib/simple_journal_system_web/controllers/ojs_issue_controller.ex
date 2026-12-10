@@ -1,0 +1,71 @@
+defmodule SimpleJournalSystemWeb.OjsIssueController do
+  @moduledoc """
+  Pengelolaan terbitan (issue): daftar, buat, dan terbitkan. Hanya untuk
+  Admin dan Manager jurnal.
+  """
+
+  use SimpleJournalSystemWeb, :controller
+
+  alias SimpleJournalSystem.Issues
+  alias SimpleJournalSystem.Submissions.EditorDashboard
+
+  plug :put_root_layout, html: {SimpleJournalSystemWeb.OjsLayouts, :dashboard}
+  plug :require_manager
+
+  def index(conn, _params) do
+    render(conn, :index,
+      page_title: "Issues - #{conn.assigns.ojs_journal_name}",
+      issues: Issues.list(conn.assigns.ojs_journal.journal_id)
+    )
+  end
+
+  def create(conn, params) do
+    case Issues.create(conn.assigns.ojs_journal, Map.get(params, "issue", %{})) do
+      {:ok, _issue} ->
+        conn |> put_flash(:info, "Issue created.") |> redirect(to: back(conn))
+
+      {:error, :empty} ->
+        conn
+        |> put_flash(:error, "Enter at least a volume, number, year, or title.")
+        |> redirect(to: back(conn))
+
+      {:error, reason} when reason in [:invalid_volume, :invalid_year] ->
+        conn
+        |> put_flash(:error, "Volume and year must be whole numbers.")
+        |> redirect(to: back(conn))
+
+      {:error, _} ->
+        conn |> put_flash(:error, "Could not create the issue.") |> redirect(to: back(conn))
+    end
+  end
+
+  def publish(conn, %{"issue_id" => issue_id}) do
+    with {id, ""} <- Integer.parse(issue_id),
+         %{} = issue <- Issues.get(conn.assigns.ojs_journal.journal_id, id),
+         {:ok, _} <- Issues.publish(issue) do
+      conn |> put_flash(:info, "Issue published.") |> redirect(to: back(conn))
+    else
+      {:error, :already_published} ->
+        conn |> put_flash(:error, "That issue is already published.") |> redirect(to: back(conn))
+
+      _ ->
+        conn |> put_resp_content_type("text/plain") |> send_resp(404, "Not Found")
+    end
+  end
+
+  defp back(conn), do: "/#{conn.assigns.ojs_journal.path}/dashboard/issues"
+
+  defp require_manager(conn, _opts) do
+    user = conn.assigns.current_scope.user
+    roles = EditorDashboard.roles(user.user_id, conn.assigns.ojs_journal.journal_id)
+
+    if EditorDashboard.unassigned_access?(roles) do
+      conn
+    else
+      conn
+      |> put_resp_content_type("text/plain")
+      |> send_resp(403, "Forbidden")
+      |> halt()
+    end
+  end
+end

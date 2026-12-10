@@ -24,6 +24,7 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
   alias SimpleJournalSystem.Reviews.ReviewRound
   alias SimpleJournalSystem.Reviews.Revisions
   alias SimpleJournalSystem.Submissions.Copyediting
+  alias SimpleJournalSystem.Submissions.Publishing
   alias SimpleJournalSystem.Submissions.AuthorFiles
   alias SimpleJournalSystem.Submissions.Decisions
   alias SimpleJournalSystem.Submissions.EditorDashboard
@@ -111,6 +112,7 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
       genres: AuthorFiles.genres(submission.context_id, submission.locale),
       author_comments: if(mode == :author, do: author_review_comments(submission), else: []),
       decision_files: decision_files(submission),
+      publishing: publishing(submission),
       review_round: round,
       # Daftar reviewer (nama dan komentar rahasia) hanya untuk editor.
       reviewers: if(round && mode == :editor, do: ReviewerAssignments.list(round), else: []),
@@ -134,6 +136,29 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
         order_by: [asc: c.comment_id],
         select: c.comments
     )
+  end
+
+  # Data kartu Publication (galley, issue, jadwal) di tahap Copyediting/Production
+  # dan sesudah terbit. Kosong untuk naskah yang belum sampai sana.
+  defp publishing(%Submission{} = submission) do
+    pub = Publishing.publication(submission)
+
+    if submission.stage_id in [4, 5] or submission.status in [3, 5] do
+      issues = SimpleJournalSystem.Issues.list(submission.context_id)
+
+      %{
+        visible?: true,
+        status: submission.status,
+        publication: pub,
+        issue_id: pub && pub.issue_id,
+        issues: issues,
+        galleys: Publishing.galleys(submission),
+        candidates: Publishing.galley_candidates(submission),
+        editable?: Publishing.editable?(submission)
+      }
+    else
+      %{visible?: false}
+    end
   end
 
   # File yang bisa dipilih editor untuk tiap keputusan.

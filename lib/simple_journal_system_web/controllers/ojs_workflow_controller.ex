@@ -12,6 +12,7 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
   alias SimpleJournalSystem.Reviews.Assignments, as: ReviewerAssignments
   alias SimpleJournalSystem.Reviews.Revisions
   alias SimpleJournalSystem.Submissions.Copyediting
+  alias SimpleJournalSystem.Submissions.Publishing
   alias SimpleJournalSystem.Submissions.Decisions
   alias SimpleJournalSystem.Submissions.FileStorage
   alias SimpleJournalSystem.Submissions.Workflow
@@ -60,6 +61,80 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
       end
     end)
   end
+
+  # --- Production: galley, issue, jadwal dan terbit -------------------------------
+
+  def add_galley(conn, %{"id" => id} = params) do
+    with_decider(conn, id, fn submission, _user, back ->
+      case Publishing.add_galley(submission, params["label"], params["submission_file_id"]) do
+        {:ok, _} -> conn |> put_flash(:info, "Galley added.") |> redirect(to: back)
+        {:error, reason} -> conn |> put_flash(:error, galley_error(reason)) |> redirect(to: back)
+      end
+    end)
+  end
+
+  def remove_galley(conn, %{"id" => id, "galley_id" => galley_id}) do
+    with_decider(conn, id, fn submission, _user, back ->
+      with {gid, ""} <- Integer.parse(galley_id),
+           :ok <- Publishing.remove_galley(submission, gid) do
+        conn |> put_flash(:info, "Galley removed.") |> redirect(to: back)
+      else
+        _ -> conn |> put_flash(:error, "Could not remove that galley.") |> redirect(to: back)
+      end
+    end)
+  end
+
+  def assign_issue(conn, %{"id" => id} = params) do
+    with_decider(conn, id, fn submission, _user, back ->
+      case Publishing.assign_issue(
+             submission,
+             conn.assigns.ojs_journal.journal_id,
+             params["issue_id"]
+           ) do
+        :ok ->
+          conn |> put_flash(:info, "Issue assigned.") |> redirect(to: back)
+
+        {:error, _} ->
+          conn |> put_flash(:error, "Please select a valid issue.") |> redirect(to: back)
+      end
+    end)
+  end
+
+  def publish(conn, %{"id" => id}) do
+    with_decider(conn, id, fn submission, user, back ->
+      case Publishing.publish(submission, conn.assigns.ojs_journal.journal_id, user) do
+        {:ok, :published} ->
+          conn |> put_flash(:info, "The article has been published.") |> redirect(to: back)
+
+        {:ok, :scheduled} ->
+          conn
+          |> put_flash(:info, "The article has been scheduled for publication.")
+          |> redirect(to: back)
+
+        {:error, :no_issue} ->
+          conn |> put_flash(:error, "Please assign an issue first.") |> redirect(to: back)
+
+        {:error, _} ->
+          conn |> put_flash(:error, "This article cannot be published now.") |> redirect(to: back)
+      end
+    end)
+  end
+
+  def unpublish(conn, %{"id" => id}) do
+    with_decider(conn, id, fn submission, user, back ->
+      case Publishing.unpublish(submission, user) do
+        {:ok, _} ->
+          conn |> put_flash(:info, "The article is no longer published.") |> redirect(to: back)
+
+        {:error, _} ->
+          conn |> put_flash(:error, "Nothing to unpublish.") |> redirect(to: back)
+      end
+    end)
+  end
+
+  defp galley_error(:invalid_label), do: "Please enter a label for the galley."
+  defp galley_error(:invalid_file), do: "Please select a production ready file."
+  defp galley_error(_), do: "Galleys cannot be changed now."
 
   # Copyeditor atau editor mengunggah file hasil copyedit.
   def upload_copyedit(conn, %{"id" => id} = params) do

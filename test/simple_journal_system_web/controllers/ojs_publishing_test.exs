@@ -1,0 +1,336 @@
+defmodule SimpleJournalSystemWeb.OjsPublishingTest do
+  use SimpleJournalSystemWeb.ConnCase, async: false
+
+  import Ecto.Query
+  import SimpleJournalSystem.AccountsFixtures
+
+  alias SimpleJournalSystem.Journals
+  alias SimpleJournalSystem.Repo
+  alias SimpleJournalSystem.Submissions
+  alias SimpleJournalSystem.Submissions.Decisions
+  alias SimpleJournalSystem.Submissions.Genre
+  alias SimpleJournalSystem.Issues
+  alias SimpleJournalSystem.Submissions.Publishing
+  alias SimpleJournalSystem.Submissions.Submission
+  alias SimpleJournalSystem.Submissions.SubmissionFile
+
+  @moduletag :tmp_dir
+
+  setup %{tmp_dir: tmp_dir} do
+    Application.put_env(:simple_journal_system, :upload_dir, tmp_dir)
+    File.mkdir_p!(Path.join(tmp_dir, "x"))
+    File.write!(Path.join(tmp_dir, "x/y.pdf"), "%PDF-1.4 isi")
+
+    {:ok, journal} =
+      Journals.create_journal(%{
+        path: "pub-#{System.unique_integer([:positive])}",
+        primary_locale: "en"
+      })
+
+    genre =
+      Repo.insert!(%Genre{
+        context_id: journal.journal_id,
+        seq: 0,
+        enabled: 1,
+        category: 1,
+        dependent: 0,
+        supplementary: 0,
+        required: 1,
+        entry_key: "SUBMISSION"
+      })
+
+    Repo.insert_all("genre_settings", [
+      %{
+        genre_id: genre.genre_id,
+        locale: "en",
+        setting_name: "name",
+        setting_value: "Article Text",
+        setting_type: "string"
+      }
+    ])
+
+    author = author_fixture(journal.journal_id)
+    manager = journal_manager_fixture(journal.journal_id)
+    {:ok, %{submission: s}} = Submissions.start_submission(author, journal.journal_id)
+
+    {:ok, _} =
+      Submissions.update_author_metadata(s.submission_id, author.user_id, %{
+        "title" => "Naskah Terbit",
+        "abstract" => "abs"
+      })
+
+    submission =
+      s.submission_id
+      |> Submissions.get_submission!()
+      |> Submission.submit_changeset()
+      |> Repo.update!()
+
+    {:ok, file} =
+      Repo.insert(
+        %SimpleJournalSystem.Submissions.File{path: "x/y.pdf", mimetype: "application/pdf"},
+        returning: true
+      )
+
+    sf =
+      Repo.insert!(%SubmissionFile{
+        submission_id: submission.submission_id,
+        file_id: file.file_id,
+        file_stage: 2,
+        genre_id: genre.genre_id,
+        viewable: 1,
+        created_at: ~N[2026-01-01 00:00:00],
+        updated_at: ~N[2026-01-01 00:00:00],
+        uploader_user_id: author.user_id
+      })
+
+    Repo.insert_all("submission_file_settings", [
+      %{
+        submission_file_id: sf.submission_file_id,
+        locale: "en",
+        setting_name: "name",
+        setting_value: "naskah.pdf"
+      }
+    ])
+
+    # Accept and Skip Review: naskah langsung masuk Copyediting dengan file draft (stage 6).
+    {:ok, submission} =
+      Decisions.decide(submission, manager, "skip_review", [sf.submission_file_id])
+
+    draft =
+      Repo.one!(
+        from f in SubmissionFile,
+          where: f.submission_id == ^submission.submission_id and f.file_stage == 6
+      )
+
+    {:ok, submission} =
+      Decisions.decide(submission, manager, "send_to_production", [draft.submission_file_id])
+
+    ready =
+      Repo.one!(
+        from f in SubmissionFile,
+          where: f.submission_id == ^submission.submission_id and f.file_stage == 11
+      )
+
+    %{
+      journal: journal,
+      author: author,
+      manager: manager,
+      submission: submission,
+      ready: ready
+    }
+  end
+
+  defp base(j, s), do: "/#{j.path}/dashboard/editorial/#{s.submission_id}"
+  defp reload(s), do: Repo.get!(Submission, s.submission_id)
+
+  defp issue!(journal, attrs \\ %{"volume" => "1", "number" => "2", "year" => "2026"}) do
+    {:ok, issue} = Issues.create(journal, attrs)
+    issue
+  end
+
+  defp galley!(conn, j, s, ready, label \\ "PDF") do
+    post(conn, base(j, s) <> "/galleys", %{
+      "label" => label,
+      "submission_file_id" => "#{ready.submission_file_id}"
+    })
+  end
+
+  describe "issue" do
+    test "create memvalidasi dan menyimpan judul", %{journal: j} do
+      assert {:error, :empty} = Issues.create(j, %{})
+      assert {:error, :invalid_volume} = Issues.create(j, %{"volume" => "x"})
+      assert {:error, :invalid_year} = Issues.create(j, %{"year" => "abc"})
+
+      {:ok, issue} = Issues.create(j, %{"volume" => "3", "title" => "Edisi Khusus"})
+      assert issue.published == 0
+      [%{label: label}] = Issues.list(j.journal_id)
+      assert label =~ "Vol. 3"
+      assert label =~ "Edisi Khusus"
+    end
+
+    test "halaman issue hanya untuk manager", %{conn: conn, journal: j, manager: m, author: au} do
+      issue!(j)
+      path = "/#{j.path}/dashboard/issues"
+
+      html = conn |> log_in_user(m) |> get(path) |> html_response(200)
+      assert html =~ "Vol. 1 No. 2 (2026)"
+      assert html =~ "Publish Issue"
+
+      assert conn |> log_in_user(au) |> get(path) |> response(403)
+    end
+
+    test "manager membuat dan menerbitkan issue lewat halaman", %{
+      conn: conn,
+      journal: j,
+      manager: m
+    } do
+      conn = conn |> log_in_user(m)
+
+      c =
+        post(conn, "/#{j.path}/dashboard/issues", %{
+          "issue" => %{"volume" => "5", "year" => "2027"}
+        })
+
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "Issue created"
+
+      [%{issue: issue}] = Issues.list(j.journal_id)
+      c = post(conn, "/#{j.path}/dashboard/issues/#{issue.issue_id}/publish")
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "Issue published"
+      assert Issues.current(j.journal_id).issue_id == issue.issue_id
+
+      c = post(conn, "/#{j.path}/dashboard/issues/#{issue.issue_id}/publish")
+      assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "already published"
+    end
+  end
+
+  describe "galley" do
+    test "tambah dan hapus galley dari file production ready", %{
+      conn: conn,
+      journal: j,
+      submission: s,
+      manager: m,
+      ready: ready
+    } do
+      conn = conn |> log_in_user(m)
+      c = galley!(conn, j, s, ready)
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "Galley added"
+
+      [g] = Publishing.galleys(s)
+      assert g.label == "PDF"
+      assert g.submission_file_id == ready.submission_file_id
+
+      html =
+        get(conn, "/#{j.path}/dashboard/editorial?workflowSubmissionId=#{s.submission_id}")
+        |> html_response(200)
+
+      assert html =~ "wf-publication"
+      assert html =~ "galley-#{g.galley_id}"
+
+      c = delete(conn, base(j, s) <> "/galleys/#{g.galley_id}")
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "Galley removed"
+      assert Publishing.galleys(s) == []
+    end
+
+    test "label kosong dan file di luar production ditolak", %{
+      conn: conn,
+      journal: j,
+      submission: s,
+      manager: m,
+      ready: ready
+    } do
+      conn = conn |> log_in_user(m)
+      c = galley!(conn, j, s, ready, "  ")
+      assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "label"
+
+      c =
+        post(conn, base(j, s) <> "/galleys", %{"label" => "X", "submission_file_id" => "999999"})
+
+      assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "production ready"
+      assert Publishing.galleys(s) == []
+    end
+  end
+
+  describe "schedule dan publish" do
+    test "tanpa issue tidak bisa terbit", %{conn: conn, journal: j, submission: s, manager: m} do
+      c = conn |> log_in_user(m) |> post(base(j, s) <> "/publish")
+      assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "assign an issue"
+      assert reload(s).status == 1
+    end
+
+    test "issue belum terbit: artikel Scheduled, lalu terbit saat issue diterbitkan", %{
+      conn: conn,
+      journal: j,
+      submission: s,
+      manager: m
+    } do
+      issue = issue!(j)
+      conn = conn |> log_in_user(m)
+
+      c = post(conn, base(j, s) <> "/issue", %{"issue_id" => "#{issue.issue_id}"})
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "Issue assigned"
+
+      c = post(conn, base(j, s) <> "/publish")
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "scheduled"
+      assert reload(s).status == 5
+      assert Publishing.publication(s).status == 5
+
+      {:ok, _} = Issues.publish(issue)
+      assert reload(s).status == 3
+      pub = Publishing.publication(s)
+      assert pub.status == 3
+      assert pub.date_published
+    end
+
+    test "issue sudah terbit: artikel langsung Published", %{
+      conn: conn,
+      journal: j,
+      submission: s,
+      manager: m
+    } do
+      issue = issue!(j)
+      {:ok, _} = Issues.publish(issue)
+      conn = conn |> log_in_user(m)
+
+      post(conn, base(j, s) <> "/issue", %{"issue_id" => "#{issue.issue_id}"})
+      c = post(conn, base(j, s) <> "/publish")
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "published"
+      assert reload(s).status == 3
+    end
+
+    test "unpublish mengembalikan status ke queued", %{
+      conn: conn,
+      journal: j,
+      submission: s,
+      manager: m
+    } do
+      issue = issue!(j)
+      conn = conn |> log_in_user(m)
+      post(conn, base(j, s) <> "/issue", %{"issue_id" => "#{issue.issue_id}"})
+      post(conn, base(j, s) <> "/publish")
+      assert reload(s).status == 5
+
+      c = post(conn, base(j, s) <> "/unpublish")
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "no longer"
+      assert reload(s).status == 1
+      assert Publishing.publication(s).status == 1
+    end
+
+    test "issue dari jurnal lain ditolak", %{conn: conn, journal: j, submission: s, manager: m} do
+      {:ok, other} =
+        Journals.create_journal(%{
+          path: "o-#{System.unique_integer([:positive])}",
+          primary_locale: "en"
+        })
+
+      foreign = issue!(other)
+
+      c =
+        conn
+        |> log_in_user(m)
+        |> post(base(j, s) <> "/issue", %{"issue_id" => "#{foreign.issue_id}"})
+
+      assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "valid issue"
+      assert Publishing.publication(s).issue_id == nil
+    end
+  end
+
+  describe "hak akses" do
+    test "author tidak boleh mengubah publikasi dan tidak melihat kartunya", %{
+      conn: conn,
+      journal: j,
+      submission: s,
+      author: au,
+      ready: ready
+    } do
+      conn = conn |> log_in_user(au)
+      assert galley!(conn, j, s, ready) |> response(403)
+      assert post(conn, base(j, s) <> "/publish") |> response(403)
+
+      html =
+        get(conn, "/#{j.path}/dashboard/mySubmissions?workflowSubmissionId=#{s.submission_id}")
+        |> html_response(200)
+
+      refute html =~ "wf-publication"
+    end
+  end
+end

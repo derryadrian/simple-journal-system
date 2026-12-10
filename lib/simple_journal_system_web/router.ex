@@ -196,6 +196,15 @@ defmodule SimpleJournalSystemWeb.Router do
     post "/dashboard/editorial/:id/participants", OjsWorkflowController, :assign
     post "/dashboard/editorial/:id/decisions", OjsWorkflowController, :decide
     post "/dashboard/editorial/:id/copyedits", OjsWorkflowController, :upload_copyedit
+    post "/dashboard/editorial/:id/galleys", OjsWorkflowController, :add_galley
+    delete "/dashboard/editorial/:id/galleys/:galley_id", OjsWorkflowController, :remove_galley
+    post "/dashboard/editorial/:id/issue", OjsWorkflowController, :assign_issue
+    post "/dashboard/editorial/:id/publish", OjsWorkflowController, :publish
+    post "/dashboard/editorial/:id/unpublish", OjsWorkflowController, :unpublish
+
+    get "/dashboard/issues", OjsIssueController, :index
+    post "/dashboard/issues", OjsIssueController, :create
+    post "/dashboard/issues/:issue_id/publish", OjsIssueController, :publish
 
     delete "/dashboard/editorial/:id/copyedits/:file_id",
            OjsWorkflowController,

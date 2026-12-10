@@ -440,6 +440,134 @@
         </div>
 
         <div class="wf-col-side">
+          <div
+            :if={@mode == :editor and @data.publishing.visible?}
+            class="wf-card"
+            id="wf-publication"
+          >
+            <div class="wf-card-header">
+              <h2 class="wf-card-title">Publication</h2>
+            </div>
+            <% base =
+              "/#{@ojs_journal.path}/dashboard/editorial/#{@data.submission.submission_id}" %>
+            <p class="wf-hint" id="pub-status">
+              Status: {case @data.publishing.status do
+                3 -> "Published"
+                5 -> "Scheduled"
+                _ -> "Unpublished"
+              end}
+            </p>
+
+            <h3 class="wf-hint">Galleys</h3>
+            <p :if={@data.publishing.galleys == []} class="wf-empty">No galleys.</p>
+            <ul :if={@data.publishing.galleys != []} class="wf-participants-list" id="pub-galleys">
+              <li :for={g <- @data.publishing.galleys} id={"galley-#{g.galley_id}"}>
+                {g.label} — {g.file_name}
+                <form
+                  :if={@data.publishing.editable?}
+                  method="post"
+                  action={"#{base}/galleys/#{g.galley_id}"}
+                  class="wf-inline-form"
+                >
+                  <input
+                    type="hidden"
+                    name="_csrf_token"
+                    value={Plug.CSRFProtection.get_csrf_token()}
+                  />
+                  <input type="hidden" name="_method" value="delete" />
+                  <button type="submit" class="wf-btn-link">Remove</button>
+                </form>
+              </li>
+            </ul>
+
+            <details
+              :if={@data.publishing.editable? and @data.publishing.candidates != []}
+              class="wf-action-panel"
+              id="pub-add-galley"
+            >
+              <summary class="wf-btn-action">Add Galley</summary>
+              <form method="post" action={"#{base}/galleys"} class="wf-action-form">
+                <input
+                  type="hidden"
+                  name="_csrf_token"
+                  value={Plug.CSRFProtection.get_csrf_token()}
+                />
+                <label class="wf-hint" for="galley_label">Label (e.g. PDF)</label>
+                <input type="text" name="label" id="galley_label" class="wf-input-inline" />
+                <label class="wf-hint" for="galley_file">File</label>
+                <select name="submission_file_id" id="galley_file" class="wf-input-inline">
+                  <option :for={f <- @data.publishing.candidates} value={f.submission_file_id}>
+                    {f.name}
+                  </option>
+                </select>
+                <button type="submit" class="wf-btn-action-primary">Save Galley</button>
+              </form>
+            </details>
+
+            <h3 class="wf-hint">Issue</h3>
+            <form
+              :if={@data.publishing.editable?}
+              method="post"
+              action={"#{base}/issue"}
+              class="wf-action-form"
+              id="pub-issue-form"
+            >
+              <input
+                type="hidden"
+                name="_csrf_token"
+                value={Plug.CSRFProtection.get_csrf_token()}
+              />
+              <select name="issue_id" id="pub_issue" class="wf-input-inline">
+                <option value="">— Select issue —</option>
+                <option
+                  :for={i <- @data.publishing.issues}
+                  value={i.issue.issue_id}
+                  selected={i.issue.issue_id == @data.publishing.issue_id}
+                >
+                  {i.label}
+                </option>
+              </select>
+              <button type="submit" class="wf-btn-action">Assign Issue</button>
+            </form>
+            <p :if={not @data.publishing.editable?} class="wf-hint" id="pub-issue-readonly">
+              {for i <- @data.publishing.issues, i.issue.issue_id == @data.publishing.issue_id do
+                i.label
+              end}
+            </p>
+
+            <form
+              :if={@data.publishing.editable?}
+              method="post"
+              action={"#{base}/publish"}
+              class="wf-action-form"
+              id="pub-publish-form"
+            >
+              <input
+                type="hidden"
+                name="_csrf_token"
+                value={Plug.CSRFProtection.get_csrf_token()}
+              />
+              <button type="submit" class="wf-btn-action-primary">Schedule / Publish</button>
+            </form>
+            <form
+              :if={@data.publishing.status in [3, 5]}
+              method="post"
+              action={"#{base}/unpublish"}
+              class="wf-action-form"
+              id="pub-unpublish-form"
+            >
+              <input
+                type="hidden"
+                name="_csrf_token"
+                value={Plug.CSRFProtection.get_csrf_token()}
+              />
+              <button type="submit" class="wf-btn-action">Unpublish</button>
+            </form>
+            <p class="wf-hint">
+              <a href={"/#{@ojs_journal.path}/dashboard/issues"}>Manage issues</a>
+            </p>
+          </div>
+
           <div :if={@data.decisions != []} class="wf-card" id="wf-decisions">
             <div class="wf-card-header">
               <h2 class="wf-card-title">Decisions</h2>

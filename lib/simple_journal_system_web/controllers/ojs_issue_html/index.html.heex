@@ -1,0 +1,68 @@
+<div class="editor-dashboard-container workflow-page" id="issues-page">
+  <div class="editor-main-content">
+    <h1 class="page-heading">Issues</h1>
+
+    <div class="wf-panel">
+      <div class="wf-card" id="issues-list">
+        <div class="wf-card-header">
+          <h2 class="wf-card-title">All Issues</h2>
+        </div>
+        <p :if={@issues == []} class="wf-empty">No issues yet.</p>
+        <table :if={@issues != []} class="wf-table">
+          <thead>
+            <tr>
+              <th>Issue</th>
+              <th>Status</th>
+              <th>Published</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr :for={i <- @issues} id={"issue-#{i.issue.issue_id}"}>
+              <td>{i.label}</td>
+              <td>{if i.issue.published == 1, do: "Published", else: "Future issue"}</td>
+              <td>{short_date(i.issue.date_published)}</td>
+              <td>
+                <form
+                  :if={i.issue.published == 0}
+                  method="post"
+                  action={"/#{@ojs_journal.path}/dashboard/issues/#{i.issue.issue_id}/publish"}
+                  class="wf-inline-form"
+                >
+                  <input
+                    type="hidden"
+                    name="_csrf_token"
+                    value={Plug.CSRFProtection.get_csrf_token()}
+                  />
+                  <button type="submit" class="wf-btn-link">Publish Issue</button>
+                </form>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="wf-card" id="issue-create">
+        <div class="wf-card-header">
+          <h2 class="wf-card-title">Create Issue</h2>
+        </div>
+        <form
+          method="post"
+          action={"/#{@ojs_journal.path}/dashboard/issues"}
+          class="wf-action-form"
+        >
+          <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+          <label class="wf-hint" for="issue_volume">Volume</label>
+          <input type="text" name="issue[volume]" id="issue_volume" class="wf-input-inline" />
+          <label class="wf-hint" for="issue_number">Number</label>
+          <input type="text" name="issue[number]" id="issue_number" class="wf-input-inline" />
+          <label class="wf-hint" for="issue_year">Year</label>
+          <input type="text" name="issue[year]" id="issue_year" class="wf-input-inline" />
+          <label class="wf-hint" for="issue_title">Title</label>
+          <input type="text" name="issue[title]" id="issue_title" class="wf-input-inline" />
+          <button type="submit" class="wf-btn-action-primary">Create Issue</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
