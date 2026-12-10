@@ -23,6 +23,7 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
   alias SimpleJournalSystem.Reviews.Assignments, as: ReviewerAssignments
   alias SimpleJournalSystem.Reviews.ReviewRound
   alias SimpleJournalSystem.Reviews.Revisions
+  alias SimpleJournalSystem.Submissions.Copyediting
   alias SimpleJournalSystem.Submissions.AuthorFiles
   alias SimpleJournalSystem.Submissions.Decisions
   alias SimpleJournalSystem.Submissions.EditorDashboard
@@ -101,6 +102,9 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
       files: AuthorFiles.list(submission),
       review_files: AuthorFiles.list(submission, FileStage.review_file()),
       copyedit_files: AuthorFiles.list(submission, FileStage.final()),
+      copyedited_files: Copyediting.list(submission),
+      production_files: AuthorFiles.list(submission, FileStage.production_ready()),
+      can_upload_copyedits?: mode == :editor and Copyediting.open?(submission),
       decide?: decide?,
       revision_files: Revisions.list(submission),
       can_upload_revisions?: mode == :author and Revisions.open?(submission),
@@ -139,7 +143,9 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
 
     %{
       "accept" => review ++ revisions,
-      "new_round" => revisions
+      "new_round" => revisions,
+      "send_to_production" =>
+        AuthorFiles.list(submission, FileStage.final()) ++ Copyediting.list(submission)
     }
   end
 
@@ -272,7 +278,14 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
   """
   def downloadable_file(%Submission{} = submission, submission_file_id)
       when is_integer(submission_file_id) do
-    stages = [FileStage.submission(), FileStage.review_file(), FileStage.final()]
+    stages = [
+      FileStage.submission(),
+      FileStage.review_file(),
+      FileStage.review_revision(),
+      FileStage.final(),
+      FileStage.copyedit(),
+      FileStage.production_ready()
+    ]
 
     row =
       Repo.one(

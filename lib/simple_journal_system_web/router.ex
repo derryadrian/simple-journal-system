@@ -195,6 +195,12 @@ defmodule SimpleJournalSystemWeb.Router do
     get "/workflow/access/:id", OjsWorkflowController, :access
     post "/dashboard/editorial/:id/participants", OjsWorkflowController, :assign
     post "/dashboard/editorial/:id/decisions", OjsWorkflowController, :decide
+    post "/dashboard/editorial/:id/copyedits", OjsWorkflowController, :upload_copyedit
+
+    delete "/dashboard/editorial/:id/copyedits/:file_id",
+           OjsWorkflowController,
+           :delete_copyedit
+
     get "/dashboard/editorial/:id/files/:file_id", OjsWorkflowController, :download
     post "/dashboard/editorial/:id/reviewers", OjsWorkflowController, :add_reviewer
 

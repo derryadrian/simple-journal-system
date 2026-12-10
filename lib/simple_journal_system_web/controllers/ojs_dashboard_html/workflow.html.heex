@@ -334,6 +334,91 @@
             <p :for={c <- @data.author_comments} class="wf-comment">{c}</p>
           </div>
 
+          <div
+            :if={
+              @mode == :editor and (@data.copyedited_files != [] or @data.can_upload_copyedits?)
+            }
+            class="wf-card"
+            id="wf-copyedited-files"
+          >
+            <div class="wf-card-header">
+              <h2 class="wf-card-title">Copyedited Files</h2>
+            </div>
+            <p :if={@data.copyedited_files == []} class="wf-empty">No copyedited files.</p>
+            <table :if={@data.copyedited_files != []} class="wf-table" id="wf-copyedited-table">
+              <tbody>
+                <tr :for={f <- @data.copyedited_files}>
+                  <td>
+                    <a :if={@mode == :editor} href={file_path(@ojs_journal, @data.submission, f)}>
+                      {f.name}
+                    </a>
+                  </td>
+                  <td>{f.genre}</td>
+                  <td>
+                    <form
+                      :if={@data.can_upload_copyedits?}
+                      method="post"
+                      action={"/#{@ojs_journal.path}/dashboard/editorial/#{@data.submission.submission_id}/copyedits/#{f.submission_file_id}"}
+                      class="wf-inline-form"
+                    >
+                      <input type="hidden" name="_method" value="delete" />
+                      <input
+                        type="hidden"
+                        name="_csrf_token"
+                        value={Plug.CSRFProtection.get_csrf_token()}
+                      />
+                      <button type="submit" class="wf-btn-link">Remove</button>
+                    </form>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            <form
+              :if={@data.can_upload_copyedits?}
+              method="post"
+              enctype="multipart/form-data"
+              id="copyedit-upload"
+              action={"/#{@ojs_journal.path}/dashboard/editorial/#{@data.submission.submission_id}/copyedits"}
+              class="wf-action-form"
+            >
+              <input
+                type="hidden"
+                name="_csrf_token"
+                value={Plug.CSRFProtection.get_csrf_token()}
+              />
+              <label class="wf-hint" for="copyedit_genre">Article component</label>
+              <select name="genre_id" id="copyedit_genre" class="wf-input-inline" required>
+                <option value="">Select</option>
+                <option :for={g <- @data.genres} value={g.id}>{g.name}</option>
+              </select>
+              <input type="file" name="file" required />
+              <button type="submit" class="wf-btn-action-primary">Upload Copyedited File</button>
+            </form>
+          </div>
+
+          <div
+            :if={@mode == :editor and @data.production_files != []}
+            class="wf-card"
+            id="wf-production-files"
+          >
+            <div class="wf-card-header">
+              <h2 class="wf-card-title">Production Ready Files</h2>
+            </div>
+            <table class="wf-table">
+              <tbody>
+                <tr :for={f <- @data.production_files}>
+                  <td>
+                    <a :if={@mode == :editor} href={file_path(@ojs_journal, @data.submission, f)}>
+                      {f.name}
+                    </a>
+                  </td>
+                  <td>{f.genre}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
           <div :if={@data.copyedit_files != []} class="wf-card" id="wf-copyedit-files">
             <div class="wf-card-header">
               <h2 class="wf-card-title">Copyediting Files</h2>

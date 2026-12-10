@@ -246,7 +246,7 @@ defmodule SimpleJournalSystemWeb.OjsReviewDecisionsTest do
         )
 
       assert copy.source_submission_file_id == rf.submission_file_id
-      assert ids(s) == []
+      assert ids(s) == ["send_to_production"]
     end
 
     test "tidak bisa accept dua kali", %{submission: s, manager: m} do

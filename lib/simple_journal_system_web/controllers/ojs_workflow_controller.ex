@@ -11,6 +11,7 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
 
   alias SimpleJournalSystem.Reviews.Assignments, as: ReviewerAssignments
   alias SimpleJournalSystem.Reviews.Revisions
+  alias SimpleJournalSystem.Submissions.Copyediting
   alias SimpleJournalSystem.Submissions.Decisions
   alias SimpleJournalSystem.Submissions.FileStorage
   alias SimpleJournalSystem.Submissions.Workflow
@@ -59,6 +60,59 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
       end
     end)
   end
+
+  # Copyeditor atau editor mengunggah file hasil copyedit.
+  def upload_copyedit(conn, %{"id" => id} = params) do
+    with_editor(conn, id, fn submission, user, back ->
+      case params do
+        %{"file" => %Plug.Upload{} = upload} ->
+          case Copyediting.add(user, submission, upload, params["genre_id"]) do
+            {:ok, _} ->
+              conn |> put_flash(:info, "File uploaded.") |> redirect(to: back)
+
+            {:error, reason} ->
+              conn |> put_flash(:error, upload_error(reason)) |> redirect(to: back)
+          end
+
+        _ ->
+          conn |> put_flash(:error, "Please choose a file to upload.") |> redirect(to: back)
+      end
+    end)
+  end
+
+  def delete_copyedit(conn, %{"id" => id, "file_id" => file_id}) do
+    with_editor(conn, id, fn submission, _user, back ->
+      with {fid, ""} <- Integer.parse(file_id),
+           :ok <- Copyediting.remove(submission, fid) do
+        conn |> put_flash(:info, "File removed.") |> redirect(to: back)
+      else
+        _ -> conn |> put_flash(:error, "Could not remove that file.") |> redirect(to: back)
+      end
+    end)
+  end
+
+  defp with_editor(conn, id, fun) do
+    user = conn.assigns.current_scope.user
+    journal = conn.assigns.ojs_journal
+
+    with {submission_id, ""} <- Integer.parse(id),
+         {:ok, %{submission: submission, mode: :editor}} <-
+           Workflow.access(journal, user, submission_id) do
+      fun.(
+        submission,
+        user,
+        "/#{journal.path}/dashboard/editorial?workflowSubmissionId=#{submission_id}"
+      )
+    else
+      _ -> not_found(conn)
+    end
+  end
+
+  defp upload_error(:closed), do: "Files cannot be uploaded at this stage."
+  defp upload_error(:invalid_genre), do: "Please select an article component."
+  defp upload_error(:invalid_type), do: "That file type is not allowed."
+  defp upload_error(:invalid_pdf), do: "That file is not a valid PDF."
+  defp upload_error(_), do: "Could not upload that file."
 
   # Author mengunggah file revisi.
   def upload_revision(conn, %{"id" => id} = params) do
