@@ -77,6 +77,103 @@ defmodule SimpleJournalSystem.Journals do
     end
   end
 
+  # Pengaturan jurnal yang bisa diubah manager. `:localized` disimpan dengan bahasa
+  # utama jurnal, sisanya tanpa bahasa (locale kosong), seperti OJS.
+  @editable_settings [
+    {"name", :localized},
+    {"acronym", :localized},
+    {"description", :localized},
+    {"publisherInstitution", :plain},
+    {"contactName", :plain},
+    {"contactEmail", :plain},
+    {"onlineIssn", :plain},
+    {"printIssn", :plain}
+  ]
+
+  @doc "Nama pengaturan yang bisa diubah lewat halaman Settings."
+  def editable_settings, do: Enum.map(@editable_settings, &elem(&1, 0))
+
+  @doc "Nilai saat ini dari semua pengaturan yang bisa diubah: `%{\"name\" => ..., ...}`."
+  def settings_form(%Journal{} = journal) do
+    Map.new(editable_settings(), fn name ->
+      {name, get_localized_setting(journal, name) || ""}
+    end)
+  end
+
+  @doc """
+  Menyimpan pengaturan jurnal. Nilai kosong menghapus pengaturan tersebut
+  (kecuali `name`, yang wajib). Mengembalikan `{:ok, journal}` atau
+  `{:error, %{nama_pengaturan => pesan}}`.
+  """
+  def save_settings(%Journal{} = journal, params) when is_map(params) do
+    values =
+      Map.new(editable_settings(), fn name ->
+        {name, params |> Map.get(name, "") |> to_string() |> String.trim()}
+      end)
+
+    case validate_settings(values) do
+      errors when map_size(errors) > 0 ->
+        {:error, errors}
+
+      _ ->
+        Repo.transaction(fn ->
+          for {name, kind} <- @editable_settings do
+            locale = if kind == :localized, do: journal.primary_locale, else: ""
+
+            Repo.delete_all(
+              from s in "journal_settings",
+                where:
+                  s.journal_id == ^journal.journal_id and s.setting_name == ^name and
+                    s.locale == ^locale
+            )
+
+            if values[name] != "" do
+              Repo.insert_all("journal_settings", [
+                %{
+                  journal_id: journal.journal_id,
+                  locale: locale,
+                  setting_name: name,
+                  setting_value: values[name]
+                }
+              ])
+            end
+          end
+
+          journal
+        end)
+    end
+  end
+
+  defp validate_settings(values) do
+    %{}
+    |> require_value(values, "name", "Journal name is required.")
+    |> check_format(
+      values,
+      "contactEmail",
+      ~r/^[^@\s]+@[^@\s]+\.[^@\s]+$/,
+      "Enter a valid email address."
+    )
+    |> check_format(
+      values,
+      "onlineIssn",
+      ~r/^\d{4}-\d{3}[\dX]$/,
+      "ISSN must look like 1234-5678."
+    )
+    |> check_format(values, "printIssn", ~r/^\d{4}-\d{3}[\dX]$/, "ISSN must look like 1234-5678.")
+  end
+
+  defp require_value(errors, values, name, message) do
+    if values[name] == "", do: Map.put(errors, name, message), else: errors
+  end
+
+  defp check_format(errors, values, name, regex, message) do
+    value = values[name]
+
+    if value != "" and not Regex.match?(regex, value),
+      do: Map.put(errors, name, message),
+      else: errors
+  end
+
   @doc """
   Gets the enabled journals.
   """

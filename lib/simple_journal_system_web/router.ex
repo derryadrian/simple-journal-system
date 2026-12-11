@@ -213,6 +213,9 @@ defmodule SimpleJournalSystemWeb.Router do
     post "/dashboard/editorial/:id/publish", OjsWorkflowController, :publish
     post "/dashboard/editorial/:id/unpublish", OjsWorkflowController, :unpublish
 
+    get "/dashboard/settings", OjsSettingsController, :show
+    put "/dashboard/settings", OjsSettingsController, :update
+
     get "/dashboard/issues", OjsIssueController, :index
     post "/dashboard/issues", OjsIssueController, :create
     post "/dashboard/issues/:issue_id/publish", OjsIssueController, :publish

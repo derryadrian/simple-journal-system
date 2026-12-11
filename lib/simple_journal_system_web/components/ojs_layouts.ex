@@ -30,7 +30,9 @@ defmodule SimpleJournalSystemWeb.OjsLayouts do
       ReviewerFlow.reviewer?(user.user_id, journal.journal_id) &&
         %{id: "reviews", label: "Review Assignments", path: base <> "/reviewAssignments"},
       EditorDashboard.unassigned_access?(roles) &&
-        %{id: "issues", label: "Issues", path: base <> "/issues"}
+        %{id: "issues", label: "Issues", path: base <> "/issues"},
+      EditorDashboard.unassigned_access?(roles) &&
+        %{id: "settings", label: "Settings", path: base <> "/settings"}
     ]
     |> Enum.filter(& &1)
   end

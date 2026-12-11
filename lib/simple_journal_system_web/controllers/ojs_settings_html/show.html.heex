@@ -1,0 +1,118 @@
+<div class="editor-dashboard-container workflow-page" id="settings-page">
+  <div class="editor-main-content">
+    <h1 class="page-heading">Journal Settings</h1>
+
+    <div class="wf-panel">
+      <div class="wf-card" id="settings-card">
+        <div class="wf-card-header">
+          <h2 class="wf-card-title">Masthead and Contact</h2>
+        </div>
+        <form
+          method="post"
+          action={"/#{@ojs_journal.path}/dashboard/settings"}
+          class="wf-action-form"
+        >
+          <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+          <input type="hidden" name="_method" value="put" />
+
+          <label class="wf-hint" for="settings_name">Journal name</label>
+          <input
+            type="text"
+            name="settings[name]"
+            id="settings_name"
+            value={@values["name"]}
+            class="wf-input-inline"
+          />
+          <p :if={@errors["name"]} class="wf-error" id="error-name">{@errors["name"]}</p>
+
+          <label class="wf-hint" for="settings_acronym">Acronym</label>
+          <input
+            type="text"
+            name="settings[acronym]"
+            id="settings_acronym"
+            value={@values["acronym"]}
+            class="wf-input-inline"
+          />
+          <p :if={@errors["acronym"]} class="wf-error" id="error-acronym">{@errors["acronym"]}</p>
+
+          <label class="wf-hint" for="settings_description">Description</label>
+          <textarea
+            name="settings[description]"
+            id="settings_description"
+            rows="5"
+            class="wf-input-inline"
+          >{@values["description"]}</textarea>
+          <p :if={@errors["description"]} class="wf-error" id="error-description">
+            {@errors["description"]}
+          </p>
+
+          <label class="wf-hint" for="settings_publisherInstitution">Publisher</label>
+          <input
+            type="text"
+            name="settings[publisherInstitution]"
+            id="settings_publisherInstitution"
+            value={@values["publisherInstitution"]}
+            class="wf-input-inline"
+          />
+          <p
+            :if={@errors["publisherInstitution"]}
+            class="wf-error"
+            id="error-publisherInstitution"
+          >
+            {@errors["publisherInstitution"]}
+          </p>
+
+          <label class="wf-hint" for="settings_contactName">Principal contact name</label>
+          <input
+            type="text"
+            name="settings[contactName]"
+            id="settings_contactName"
+            value={@values["contactName"]}
+            class="wf-input-inline"
+          />
+          <p :if={@errors["contactName"]} class="wf-error" id="error-contactName">
+            {@errors["contactName"]}
+          </p>
+
+          <label class="wf-hint" for="settings_contactEmail">Principal contact email</label>
+          <input
+            type="text"
+            name="settings[contactEmail]"
+            id="settings_contactEmail"
+            value={@values["contactEmail"]}
+            class="wf-input-inline"
+          />
+          <p :if={@errors["contactEmail"]} class="wf-error" id="error-contactEmail">
+            {@errors["contactEmail"]}
+          </p>
+
+          <label class="wf-hint" for="settings_onlineIssn">Online ISSN</label>
+          <input
+            type="text"
+            name="settings[onlineIssn]"
+            id="settings_onlineIssn"
+            value={@values["onlineIssn"]}
+            class="wf-input-inline"
+          />
+          <p :if={@errors["onlineIssn"]} class="wf-error" id="error-onlineIssn">
+            {@errors["onlineIssn"]}
+          </p>
+
+          <label class="wf-hint" for="settings_printIssn">Print ISSN</label>
+          <input
+            type="text"
+            name="settings[printIssn]"
+            id="settings_printIssn"
+            value={@values["printIssn"]}
+            class="wf-input-inline"
+          />
+          <p :if={@errors["printIssn"]} class="wf-error" id="error-printIssn">
+            {@errors["printIssn"]}
+          </p>
+
+          <button type="submit" class="wf-btn-action-primary">Save</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
