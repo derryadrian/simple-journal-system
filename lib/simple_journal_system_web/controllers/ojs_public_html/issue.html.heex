@@ -2,33 +2,68 @@
 
 <div class="journal-content" id="public-issue">
   <div class="container">
-    <div class="content-wrapper">
-      <h2 class="section-heading">{@heading}</h2>
+    <div class="js-grid">
+      <div class="js-main">
+        <div class="current-issue">
+          <h2 class="section-heading">{@heading}</h2>
 
-      <p :if={is_nil(@page)} class="about-content" id="no-issue">
-        No issue has been published yet.
-      </p>
-
-      <div :if={@page}>
-        <h3 class="pub-issue-title">{@page.label}</h3>
-        <p :if={@page.articles == []} class="about-content">No articles in this issue.</p>
-
-        <div :for={a <- @page.articles} class="pub-article" id={"article-#{a.submission_id}"}>
-          <h4 class="pub-article-title">
-            <a href={"/#{@journal_path}/article/view/#{a.submission_id}"}>{a.title}</a>
-          </h4>
-          <p :if={a.authors != ""} class="pub-article-authors">{a.authors}</p>
-          <p class="pub-article-galleys">
-            <a
-              :for={g <- a.galleys}
-              href={"/#{@journal_path}/article/download/#{a.submission_id}/#{g.galley_id}"}
-              class="pub-galley"
-            >
-              {g.label}
-            </a>
+          <p :if={is_nil(@page)} class="about-content" id="no-issue">
+            No issue has been published yet.
           </p>
+
+          <div :if={@page}>
+            <h3 class="pub-issue-title">{@page.label}</h3>
+            <p :if={@page.articles == []} class="about-content">No articles in this issue.</p>
+
+            <div class="articles-list">
+              <article
+                :for={a <- @page.articles}
+                class="article-card"
+                id={"article-#{a.submission_id}"}
+              >
+                <div class="article-header">
+                  <h3 class="article-title">
+                    <a href={"/#{@journal_path}/article/view/#{a.submission_id}"}>{a.title}</a>
+                  </h3>
+                </div>
+
+                <div class="article-body">
+                  <p :if={a.abstract} class="article-abstract">
+                    {String.slice(a.abstract, 0, 300)}
+                  </p>
+
+                  <div class="article-meta">
+                    <div :if={a.authors != ""} class="article-authors">
+                      <strong>Authors:</strong> {a.authors}
+                    </div>
+                    <div :if={a.date_published} class="article-published">
+                      <strong>Published:</strong> {short_date(a.date_published)}
+                    </div>
+                  </div>
+
+                  <div class="article-actions">
+                    <a
+                      href={"/#{@journal_path}/article/view/#{a.submission_id}"}
+                      class="btn-article"
+                    >
+                      View Article
+                    </a>
+                    <a
+                      :for={g <- a.galleys}
+                      href={"/#{@journal_path}/article/download/#{a.submission_id}/#{g.galley_id}"}
+                      class="btn-article btn-secondary"
+                    >
+                      {g.label}
+                    </a>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </div>
         </div>
       </div>
+
+      <.sidebar journal_path={@journal_path} />
     </div>
   </div>
 </div>

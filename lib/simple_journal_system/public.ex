@@ -141,6 +141,7 @@ defmodule SimpleJournalSystem.Public do
     %{
       submission_id: s.submission_id,
       title: setting(p.publication_id, "title", s.locale) || "Untitled",
+      abstract: setting(p.publication_id, "abstract", s.locale),
       authors: authors(s),
       galleys: galleys(p.publication_id),
       date_published: p.date_published

@@ -2,33 +2,48 @@
 
 <div class="journal-content" id="public-article">
   <div class="container">
-    <div class="content-wrapper">
-      <p class="pub-breadcrumb">
-        <a href={"/#{@journal_path}/issue/view/#{@article.issue.issue_id}"}>
-          {@article.issue_label}
-        </a>
-      </p>
-      <h2 class="section-heading">{@article.title}</h2>
-      <p :if={@article.authors != ""} class="pub-article-authors">{@article.authors}</p>
+    <div class="js-grid">
+      <div class="js-main">
+        <div class="article-detail">
+          <p class="pub-breadcrumb">
+            <a href={"/#{@journal_path}/issue/view/#{@article.issue.issue_id}"}>
+              {@article.issue_label}
+            </a>
+          </p>
 
-      <div :if={@article.abstract} class="about-content" id="article-abstract">
-        <h3 class="pub-issue-title">Abstract</h3>
-        <p>{@article.abstract}</p>
+          <h2 class="article-detail-title">{@article.title}</h2>
+
+          <div :if={@article.authors != ""} class="article-detail-authors">
+            {@article.authors}
+          </div>
+
+          <div :if={@article.abstract} class="article-detail-section" id="article-abstract">
+            <h3 class="article-detail-label">Abstract</h3>
+            <p class="article-detail-abstract">{@article.abstract}</p>
+          </div>
+
+          <div class="article-detail-meta">
+            <div :if={@article.date_published} class="article-detail-meta-item">
+              <strong>Published:</strong> {short_date(@article.date_published)}
+            </div>
+          </div>
+
+          <div class="article-detail-actions" id="article-galleys">
+            <a
+              :for={g <- @article.galleys}
+              href={"/#{@journal_path}/article/download/#{@article.submission_id}/#{g.galley_id}"}
+              class="btn-article"
+            >
+              {g.label}
+            </a>
+            <a href={"/#{@journal_path}/issue/current"} class="btn-article btn-secondary">
+              Back to Current Issue
+            </a>
+          </div>
+        </div>
       </div>
 
-      <p :if={@article.date_published} class="pub-date">
-        Published: {short_date(@article.date_published)}
-      </p>
-
-      <p class="pub-article-galleys" id="article-galleys">
-        <a
-          :for={g <- @article.galleys}
-          href={"/#{@journal_path}/article/download/#{@article.submission_id}/#{g.galley_id}"}
-          class="pub-galley"
-        >
-          {g.label}
-        </a>
-      </p>
+      <.sidebar journal_path={@journal_path} />
     </div>
   </div>
 </div>
