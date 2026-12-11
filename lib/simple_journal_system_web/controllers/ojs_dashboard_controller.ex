@@ -74,7 +74,7 @@ defmodule SimpleJournalSystemWeb.OjsDashboardController do
 
     with {submission_id, ""} <- Integer.parse(id),
          {:ok, access} <- Workflow.access(journal, user, submission_id) do
-      data = Workflow.load(access)
+      data = Workflow.load(access, user)
 
       render(conn, :workflow,
         page_title: "Workflow ##{submission_id} - #{conn.assigns.ojs_journal_name}",

@@ -211,6 +211,12 @@ defmodule SimpleJournalSystemWeb.Router do
     delete "/dashboard/editorial/:id/galleys/:galley_id", OjsWorkflowController, :remove_galley
     post "/dashboard/editorial/:id/issue", OjsWorkflowController, :assign_issue
     post "/dashboard/editorial/:id/publish", OjsWorkflowController, :publish
+    post "/dashboard/editorial/:id/discussions", OjsWorkflowController, :add_discussion
+
+    post "/dashboard/editorial/:id/discussions/:query_id",
+         OjsWorkflowController,
+         :reply_discussion
+
     post "/dashboard/editorial/:id/unpublish", OjsWorkflowController, :unpublish
 
     get "/dashboard/settings", OjsSettingsController, :show

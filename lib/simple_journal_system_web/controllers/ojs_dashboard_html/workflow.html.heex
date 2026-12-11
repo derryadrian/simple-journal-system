@@ -605,12 +605,85 @@
             <div class="wf-card-header">
               <h2 class="wf-card-title">Discussions</h2>
             </div>
+            <% dbase =
+              "/#{@ojs_journal.path}/dashboard/editorial/#{@data.submission.submission_id}/discussions" %>
             <p :if={@data.discussions == []} class="wf-empty">No discussions.</p>
-            <div :for={d <- @data.discussions} class="wf-comment">
-              <strong>{d.title}</strong>
-              <div class="wf-hint">{d.from}</div>
-              <div>{d.contents}</div>
+
+            <div
+              :for={d <- @data.discussions}
+              class="wf-discussion"
+              id={"discussion-#{d.query_id}"}
+            >
+              <h3 class="wf-subcard-title">
+                {d.title}
+                <span :if={d.closed?} class="wf-hint">(closed)</span>
+              </h3>
+              <p class="wf-hint">With: {Enum.join(d.participants, ", ")}</p>
+
+              <div :for={n <- d.notes} class="wf-comment" id={"note-#{n.note_id}"}>
+                <strong>{n.from}</strong>
+                <span class="wf-hint">{short_date(n.date)}</span>
+                <div>{n.contents}</div>
+              </div>
+
+              <form
+                :if={not d.closed?}
+                method="post"
+                action={"#{dbase}/#{d.query_id}"}
+                class="wf-action-form"
+              >
+                <input
+                  type="hidden"
+                  name="_csrf_token"
+                  value={Plug.CSRFProtection.get_csrf_token()}
+                />
+                <textarea
+                  name="contents"
+                  rows="2"
+                  class="wf-input-inline"
+                  placeholder="Write a reply"
+                ></textarea>
+                <button type="submit" class="wf-btn-action">Reply</button>
+              </form>
             </div>
+
+            <details :if={@data.invitable != []} class="wf-action-panel" id="add-discussion">
+              <summary class="wf-btn-action">Add Discussion</summary>
+              <form method="post" action={dbase} class="wf-action-form">
+                <input
+                  type="hidden"
+                  name="_csrf_token"
+                  value={Plug.CSRFProtection.get_csrf_token()}
+                />
+                <label class="wf-hint" for="discussion_title">Subject</label>
+                <input type="text" name="title" id="discussion_title" class="wf-input-inline" />
+                <label class="wf-hint">Participants</label>
+                <label :for={p <- @data.invitable} class="wf-check">
+                  <input type="checkbox" name="participants[]" value={p.user_id} /> {p.name}
+                </label>
+                <label class="wf-hint" for="discussion_contents">Message</label>
+                <textarea
+                  name="contents"
+                  id="discussion_contents"
+                  rows="4"
+                  class="wf-input-inline"
+                ></textarea>
+                <button type="submit" class="wf-btn-action-primary">Save Discussion</button>
+              </form>
+            </details>
+          </div>
+
+          <div :if={@mode == :editor} class="wf-card" id="wf-activity">
+            <div class="wf-card-header">
+              <h2 class="wf-card-title">Activity Log</h2>
+            </div>
+            <p :if={@data.activity == []} class="wf-empty">No activity yet.</p>
+            <ul :if={@data.activity != []} class="wf-participants-list">
+              <li :for={a <- @data.activity} id={"activity-#{a.log_id}"}>
+                <span class="wf-hint">{short_date(a.date)}</span>
+                {a.who}: {a.text}
+              </li>
+            </ul>
           </div>
         </div>
       </div>

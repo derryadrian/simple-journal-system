@@ -12,6 +12,7 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
   alias SimpleJournalSystem.Reviews.Assignments, as: ReviewerAssignments
   alias SimpleJournalSystem.Reviews.Revisions
   alias SimpleJournalSystem.Submissions.Copyediting
+  alias SimpleJournalSystem.Submissions.Discussions
   alias SimpleJournalSystem.Submissions.Publishing
   alias SimpleJournalSystem.Submissions.Decisions
   alias SimpleJournalSystem.Submissions.FileStorage
@@ -61,6 +62,62 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
       end
     end)
   end
+
+  # --- Diskusi (queries) ----------------------------------------------------------
+  # Editor maupun author naskah boleh membuat dan membalas diskusi.
+
+  def add_discussion(conn, %{"id" => id} = params) do
+    with_participant(conn, id, fn submission, user, _see_all?, back ->
+      case Discussions.create(submission, user, params) do
+        {:ok, _} ->
+          conn |> put_flash(:info, "Discussion added.") |> redirect(to: back)
+
+        {:error, reason} ->
+          conn |> put_flash(:error, discussion_error(reason)) |> redirect(to: back)
+      end
+    end)
+  end
+
+  def reply_discussion(conn, %{"id" => id, "query_id" => query_id} = params) do
+    with_participant(conn, id, fn submission, user, see_all?, back ->
+      with {qid, ""} <- Integer.parse(query_id),
+           {:ok, _} <- Discussions.reply(submission, qid, user, see_all?, params["contents"]) do
+        conn |> put_flash(:info, "Reply posted.") |> redirect(to: back)
+      else
+        {:error, reason} ->
+          conn |> put_flash(:error, discussion_error(reason)) |> redirect(to: back)
+
+        _ ->
+          not_found(conn)
+      end
+    end)
+  end
+
+  defp with_participant(conn, id, fun) do
+    user = conn.assigns.current_scope.user
+    journal = conn.assigns.ojs_journal
+
+    with {submission_id, ""} <- Integer.parse(id),
+         {:ok, %{submission: submission, mode: mode, manage?: manage?}} <-
+           Workflow.access(journal, user, submission_id) do
+      base = if mode == :editor, do: "editorial", else: "mySubmissions"
+
+      fun.(
+        submission,
+        user,
+        manage?,
+        "/#{journal.path}/dashboard/#{base}?workflowSubmissionId=#{submission_id}"
+      )
+    else
+      _ -> not_found(conn)
+    end
+  end
+
+  defp discussion_error(:no_title), do: "Please enter a subject."
+  defp discussion_error(:no_contents), do: "Please enter a message."
+  defp discussion_error(:no_participants), do: "Please select at least one participant."
+  defp discussion_error(:closed), do: "This discussion is closed."
+  defp discussion_error(_), do: "That discussion was not found."
 
   # --- Production: galley, issue, jadwal dan terbit -------------------------------
 

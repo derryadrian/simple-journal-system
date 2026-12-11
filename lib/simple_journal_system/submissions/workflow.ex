@@ -27,13 +27,13 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
   alias SimpleJournalSystem.Submissions.Publishing
   alias SimpleJournalSystem.Submissions.AuthorFiles
   alias SimpleJournalSystem.Submissions.Decisions
+  alias SimpleJournalSystem.Submissions.Discussions
   alias SimpleJournalSystem.Submissions.EditorDashboard
   alias SimpleJournalSystem.Submissions.PublicationSetting
   alias SimpleJournalSystem.Submissions.StageAssignment
   alias SimpleJournalSystem.Submissions.Submission
 
   @assoc_submission 1_048_585
-  @assoc_query 1_048_586
 
   # --- akses ---------------------------------------------------------------
 
@@ -90,11 +90,14 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
   # --- data halaman ---------------------------------------------------------
 
   @doc "Data untuk halaman workflow dari hasil `access/3`."
-  def load(%{submission: submission, manage?: manage?, decide?: decide?, mode: mode}) do
+  def load(
+        %{submission: submission, manage?: manage?, decide?: decide?, mode: mode},
+        user \\ nil
+      ) do
     [row] = AuthorDashboard.build_rows([submission])
     participants = participants(submission)
     round = last_round(submission)
-    discussions = discussions(submission)
+    discussions = if(user, do: Discussions.list(submission, user, manage?), else: [])
 
     %{
       submission: submission,
@@ -122,6 +125,8 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
       decisions: if(decide?, do: Decisions.available(submission), else: []),
       participants: participants,
       discussions: discussions,
+      invitable: if(user, do: Discussions.invitable(submission, user), else: []),
+      activity: if(mode == :editor, do: activity(submission), else: []),
       assignable: if(manage?, do: assignable(submission, participants), else: [])
     }
   end
@@ -223,26 +228,47 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
     end)
   end
 
-  defp discussions(%Submission{} = submission) do
+  # Riwayat aktivitas naskah dari `event_log` (hanya untuk editor), terbaru di atas.
+  defp activity(%Submission{} = submission) do
     rows =
       Repo.all(
-        from q in "queries",
-          join: n in "notes",
-          on: n.assoc_id == q.query_id and n.assoc_type == @assoc_query,
-          where: q.assoc_type == @assoc_submission and q.assoc_id == ^submission.submission_id,
-          order_by: [asc: q.seq, asc: n.note_id],
-          select: %{
-            query_id: q.query_id,
-            title: n.title,
-            contents: n.contents,
-            user_id: n.user_id,
-            date: n.date_created
-          }
+        from l in "event_log",
+          where: l.assoc_type == @assoc_submission and l.assoc_id == ^submission.submission_id,
+          order_by: [desc: l.date_logged, desc: l.log_id],
+          limit: 50,
+          select: %{log_id: l.log_id, user_id: l.user_id, date: l.date_logged, message: l.message}
       )
 
-    names = display_names(Enum.map(rows, & &1.user_id))
-    Enum.map(rows, &Map.put(&1, :from, Map.get(names, &1.user_id, "User #{&1.user_id}")))
+    names = display_names(Enum.reject(Enum.map(rows, & &1.user_id), &is_nil/1))
+
+    Enum.map(rows, fn row ->
+      row
+      |> Map.put(:who, if(row.user_id, do: Map.get(names, row.user_id, "User"), else: "System"))
+      |> Map.put(:text, activity_text(row.message))
+    end)
   end
+
+  @activity_text %{
+    "editor.submission.decision.sendExternalReview.log" => "Sent to review",
+    "editor.submission.decision.skipReview.log" => "Skipped review",
+    "editor.submission.decision.decline.log" => "Declined the submission",
+    "editor.submission.decision.revertDecline.log" => "Reverted the decline",
+    "editor.submission.decision.accept.log" => "Accepted the submission",
+    "editor.submission.decision.requestRevisions.log" => "Requested revisions",
+    "editor.submission.decision.resubmit.log" => "Asked to resubmit for review",
+    "editor.submission.decision.newReviewRound.log" => "Started a new review round",
+    "editor.submission.decision.sendToProduction.log" => "Sent to production",
+    "log.review.reviewerAssigned" => "Reviewer assigned",
+    "log.review.reviewCleared" => "Reviewer removed",
+    "log.review.reviewAccepted" => "Reviewer accepted the review request",
+    "log.review.reviewDeclined" => "Reviewer declined the review request",
+    "log.review.reviewReady" => "Review submitted",
+    "publication.event.scheduled" => "Scheduled for publication",
+    "publication.event.published" => "Published",
+    "publication.event.unpublished" => "Unpublished"
+  }
+
+  defp activity_text(message), do: Map.get(@activity_text, message, message || "")
 
   @doc "Nama tampilan: nama depan + belakang dari user_settings, kalau tidak ada username."
   def display_names([]), do: %{}
