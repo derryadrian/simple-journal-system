@@ -153,6 +153,222 @@ defmodule SimpleJournalSystem.Accounts do
     User.registration_changeset(user, attrs)
   end
 
+  ## Registrasi lengkap seperti OJS (profil, negara, role, minat)
+
+  @reader_role 1_048_576
+  @reviewer_role 4096
+
+  @doc "Changeset form registrasi OJS (tanpa menyimpan)."
+  def change_user_profile_registration(%User{} = user, attrs) do
+    User.profile_registration_changeset(user, attrs)
+  end
+
+  @doc """
+  Mendaftarkan user dengan data lengkap seperti OJS: nama, afiliasi, negara
+  (`user_settings` dan `users.country`), role Reader/Reviewer yang dipilih
+  (`user_user_groups`, hanya grup yang membuka pendaftaran mandiri), dan minat
+  reviewer (`user_interests`). Semua disimpan dalam satu transaksi.
+
+  `group_ids` adalah daftar `user_group_id` yang dicentang. Grup yang tidak
+  boleh didaftari sendiri diabaikan.
+  """
+  def register_user_with_profile(attrs, group_ids \\ []) do
+    changeset = User.profile_registration_changeset(%User{}, attrs)
+
+    Repo.transaction(fn ->
+      with {:ok, user} <- Repo.insert(changeset) do
+        save_profile_settings(user, changeset)
+        enroll_self_registration(user, group_ids)
+        save_interests(user, Ecto.Changeset.get_field(changeset, :interests))
+        user
+      else
+        {:error, changeset} -> Repo.rollback(changeset)
+      end
+    end)
+  end
+
+  # Nama dan afiliasi disimpan pada bahasa UI (en) dan bahasa utama situs,
+  # seperti OJS.
+  defp save_profile_settings(user, changeset) do
+    locales = Enum.uniq(["en", site_primary_locale()])
+
+    values = [
+      {"givenName", Ecto.Changeset.get_field(changeset, :given_name)},
+      {"familyName", Ecto.Changeset.get_field(changeset, :family_name)},
+      {"affiliation", Ecto.Changeset.get_field(changeset, :affiliation)}
+    ]
+
+    rows =
+      for {name, value} <- values, value not in [nil, ""], locale <- locales do
+        %{user_id: user.user_id, locale: locale, setting_name: name, setting_value: value}
+      end
+
+    if rows != [], do: Repo.insert_all("user_settings", rows)
+  end
+
+  defp site_primary_locale do
+    Repo.one(from s in "site", select: s.primary_locale, limit: 1) || "en"
+  end
+
+  defp enroll_self_registration(user, group_ids) do
+    allowed =
+      MapSet.new(self_registration_options() |> Enum.flat_map(& &1.groups) |> Enum.map(& &1.id))
+
+    now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+    rows =
+      group_ids
+      |> Enum.filter(&MapSet.member?(allowed, &1))
+      |> Enum.uniq()
+      |> Enum.map(&%{user_group_id: &1, user_id: user.user_id, date_start: now})
+
+    if rows != [], do: Repo.insert_all("user_user_groups", rows)
+  end
+
+  @doc """
+  Jurnal aktif beserta grup Reader/Reviewer yang boleh didaftari sendiri
+  (`user_groups.permit_self_registration = 1`), untuk pilihan role di form
+  registrasi: `[%{journal_id, path, name, groups: [%{id, role_id, label}]}]`.
+  """
+  def self_registration_options do
+    rows =
+      Repo.all(
+        from ug in "user_groups",
+          join: j in "journals",
+          on: j.journal_id == ug.context_id,
+          where:
+            j.enabled == 1 and ug.permit_self_registration == 1 and
+              ug.role_id in ^[@reader_role, @reviewer_role],
+          order_by: [asc: j.seq, asc: j.journal_id, asc: ug.role_id, asc: ug.user_group_id],
+          select: %{
+            id: ug.user_group_id,
+            role_id: ug.role_id,
+            journal_id: j.journal_id,
+            path: j.path,
+            locale: j.primary_locale
+          }
+      )
+
+    names = group_names(Enum.map(rows, & &1.id))
+
+    rows
+    |> Enum.group_by(& &1.journal_id)
+    |> Enum.sort_by(fn {journal_id, _} -> journal_id end)
+    |> Enum.map(fn {journal_id, groups} ->
+      first = hd(groups)
+
+      %{
+        journal_id: journal_id,
+        path: first.path,
+        name:
+          SimpleJournalSystem.Journals.get_journal_name(%SimpleJournalSystem.Journals.Journal{
+            journal_id: journal_id,
+            path: first.path,
+            primary_locale: first.locale
+          }),
+        groups:
+          Enum.map(groups, fn g ->
+            %{
+              id: g.id,
+              role_id: g.role_id,
+              label: Map.get(names, g.id) || default_role_label(g.role_id)
+            }
+          end)
+      }
+    end)
+  end
+
+  defp default_role_label(@reader_role), do: "Reader"
+  defp default_role_label(@reviewer_role), do: "Reviewer"
+
+  defp group_names([]), do: %{}
+
+  defp group_names(ids) do
+    Repo.all(
+      from s in "user_group_settings",
+        where: s.user_group_id in ^ids and s.setting_name == "name" and s.locale == "en",
+        select: {s.user_group_id, s.setting_value}
+    )
+    |> Map.new()
+  end
+
+  # Minat reviewer: kosakata terkontrol `interest` (situs), seperti OJS.
+  defp save_interests(_user, interests) when interests in [nil, ""], do: :ok
+
+  defp save_interests(user, interests) do
+    names =
+      interests
+      |> String.split(",")
+      |> Enum.map(&String.trim/1)
+      |> Enum.reject(&(&1 == ""))
+      |> Enum.uniq()
+
+    if names != [] do
+      vocab_id = interest_vocab_id()
+
+      Enum.each(names, fn name ->
+        entry_id = interest_entry_id(vocab_id, name)
+
+        Repo.insert_all("user_interests", [
+          %{user_id: user.user_id, controlled_vocab_entry_id: entry_id}
+        ])
+      end)
+    end
+
+    :ok
+  end
+
+  defp interest_vocab_id do
+    query =
+      from v in "controlled_vocabs",
+        where: v.symbolic == "interest" and v.assoc_type == 0 and v.assoc_id == 0,
+        select: v.controlled_vocab_id,
+        limit: 1
+
+    case Repo.one(query) do
+      nil ->
+        {_, [%{controlled_vocab_id: id}]} =
+          Repo.insert_all(
+            "controlled_vocabs",
+            [%{symbolic: "interest", assoc_type: 0, assoc_id: 0}],
+            returning: [:controlled_vocab_id]
+          )
+
+        id
+
+      id ->
+        id
+    end
+  end
+
+  defp interest_entry_id(vocab_id, name) do
+    existing =
+      Repo.one(
+        from e in "controlled_vocab_entries",
+          join: s in "controlled_vocab_entry_settings",
+          on: s.controlled_vocab_entry_id == e.controlled_vocab_entry_id,
+          where:
+            e.controlled_vocab_id == ^vocab_id and s.setting_name == "name" and s.locale == "" and
+              s.setting_value == ^name,
+          select: e.controlled_vocab_entry_id,
+          limit: 1
+      )
+
+    existing ||
+      with {_, [%{controlled_vocab_entry_id: id}]} <-
+             Repo.insert_all(
+               "controlled_vocab_entries",
+               [%{controlled_vocab_id: vocab_id, seq: 0.0}],
+               returning: [:controlled_vocab_entry_id]
+             ) do
+        Repo.insert_all("controlled_vocab_entry_settings", [
+          %{controlled_vocab_entry_id: id, locale: "", setting_name: "name", setting_value: name}
+        ])
+
+        id
+      end
+  end
+
   ## Password updates
   def change_user_password(user, attrs, opts) do
     User.password_changeset(user, attrs, opts)
