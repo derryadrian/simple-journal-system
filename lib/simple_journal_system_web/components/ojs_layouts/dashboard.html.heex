@@ -36,7 +36,15 @@
 
           <div class="user-dropdown-menu">
             <a href="/users/settings" class="dropdown-item">Edit Profile</a>
-            <.link href="/users/log-out" method="delete" class="dropdown-item">Logout</.link>
+            <form method="post" action="/users/log-out" class="logout-form">
+              <input type="hidden" name="_method" value="delete" />
+              <input
+                type="hidden"
+                name="_csrf_token"
+                value={Plug.CSRFProtection.get_csrf_token()}
+              />
+              <button type="submit" class="dropdown-item logout-btn">Logout</button>
+            </form>
           </div>
         </div>
       </div>

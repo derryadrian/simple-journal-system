@@ -91,13 +91,11 @@ defmodule SimpleJournalSystemWeb.OjsComponents do
             Settings
           </a>
 
-          <a
-            href="/users/log-out"
-            data-method="delete"
-            class="hover:underline"
-          >
-            Log out
-          </a>
+          <form method="post" action="/users/log-out" class="inline">
+            <input type="hidden" name="_method" value="delete" />
+            <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+            <button type="submit" class="hover:underline">Log out</button>
+          </form>
         <% else %>
           <a href="/users/register" class="hover:underline">
             Register
