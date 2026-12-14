@@ -35,6 +35,11 @@ defmodule SimpleJournalSystemWeb.OjsDashboardHTML do
   @doc "Tahap yang ditampilkan di navigasi workflow."
   def stages, do: [{1, "Submission"}, {3, "Review"}, {4, "Copyediting"}, {5, "Production"}]
 
+  @doc "Keadaan satu tahap di sidebar: sudah lewat, sedang berjalan, atau belum."
+  def stage_state(id, current) when id < current, do: "completed"
+  def stage_state(id, current) when id == current, do: "active"
+  def stage_state(_id, _current), do: "upcoming"
+
   @doc "Belum ada manager atau sub-editor yang ditugaskan."
   def needs_editor?(participants) do
     not Enum.any?(participants, &(&1.role_id in [16, 17]))

@@ -1,26 +1,90 @@
 <div class="editor-dashboard-container workflow-page" id="workflow-page">
   <aside class="editor-sidebar">
     <div class="sidebar-section">
+      <a
+        href={back_path(@ojs_journal, @mode)}
+        class="sidebar-header sidebar-header-link"
+        id="wf-back-link"
+      >
+        <svg
+          class="sidebar-icon"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <line x1="19" y1="12" x2="5" y2="12"></line>
+          <polyline points="12 19 5 12 12 5"></polyline>
+        </svg>
+        <span class="sidebar-title">Back to Submissions</span>
+      </a>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-header">
+        <svg
+          class="sidebar-icon"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+        <span class="sidebar-title">Workflow</span>
+      </div>
+
       <ul class="sidebar-menu">
-        <li>
-          <a href={back_path(@ojs_journal, @mode)}>&larr; Back to Submissions</a>
+        <li
+          :for={{id, label} <- stages()}
+          class={"wf-stage-#{stage_state(id, @data.submission.stage_id)}"}
+        >
+          <span class="wf-stage-link">
+            <span class={"wf-stage-indicator wf-stage-dot-#{stage_state(id, @data.submission.stage_id)}"}></span>
+            {label}
+          </span>
         </li>
       </ul>
     </div>
 
     <div class="sidebar-section">
-      <div class="wf-participants" id="participants">
-        <h3 class="wf-subcard-title">Participants</h3>
-        <ul class="wf-participants-list">
+      <div class="sidebar-header" id="participants-header">
+        <svg
+          class="sidebar-icon"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+          <circle cx="9" cy="7" r="4"></circle>
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+        </svg>
+        <span class="sidebar-title">Participants</span>
+      </div>
+
+      <div id="participants">
+        <ul class="wf-participants">
           <li
             :for={p <- @data.participants}
-            class="wf-participant-item"
+            class="wf-participant"
             id={"participant-#{p.assignment_id}"}
           >
-            <span class="wf-avatar wf-avatar-sm">{initial(p.name)}</span>
+            <span class={[
+              "wf-avatar",
+              if(p.role_id in [16, 17], do: "wf-avatar-editor")
+            ]}>{initial(p.name)}</span>
             <span class="wf-participant-info">
               <strong>{p.name}</strong>
-              <span class="wf-participant-detail">{p.group_name}</span>
+              <small>{p.group_name}</small>
             </span>
             <form
               :if={@manage? and p.removable?}

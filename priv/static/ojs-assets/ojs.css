@@ -23124,3 +23124,10 @@ body.ojs-ss-body {
 .manage-issues-create-box > summary::-webkit-details-marker { display: none; }
 .manage-issues-form { margin-top: 12px; padding: 16px; background: #f8f9fa; border: 1px solid #e1e7ec; border-radius: 4px; max-width: 480px; }
 .manage-issue-item { flex-wrap: wrap; }
+
+/* Sidebar workflow: item tahap bukan tautan, jadi diberi tampilan senada dengan menu. */
+.sidebar-menu .wf-stage-link { display: flex; align-items: center; gap: 10px; padding: 9px 16px; font-size: 13px; color: inherit; }
+.wf-stage-completed .wf-stage-link { color: #00b24e; }
+.wf-stage-active .wf-stage-link { color: #006798; font-weight: 700; }
+.wf-stage-upcoming .wf-stage-link { color: #aaa; }
+.wf-participant .wf-participant-info small { color: #777; font-size: 12px; }
