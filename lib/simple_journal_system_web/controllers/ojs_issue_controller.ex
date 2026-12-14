@@ -12,10 +12,18 @@ defmodule SimpleJournalSystemWeb.OjsIssueController do
   plug :put_root_layout, html: {SimpleJournalSystemWeb.OjsLayouts, :dashboard}
   plug :require_manager
 
-  def index(conn, _params) do
+  def index(conn, params) do
+    issues = Issues.list(conn.assigns.ojs_journal.journal_id)
+    {back, future} = Enum.split_with(issues, &(&1.issue.published == 1))
+    view = if params["view"] == "back-issues", do: "back-issues", else: "future"
+
     render(conn, :index,
       page_title: "Issues - #{conn.assigns.ojs_journal_name}",
-      issues: Issues.list(conn.assigns.ojs_journal.journal_id)
+      issues: issues,
+      future: future,
+      back: back,
+      view: view,
+      shown: if(view == "future", do: future, else: back)
     )
   end
 

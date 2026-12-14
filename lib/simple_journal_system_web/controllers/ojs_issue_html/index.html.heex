@@ -1,68 +1,109 @@
-<div class="editor-dashboard-container workflow-page" id="issues-page">
-  <div class="editor-main-content">
-    <h1 class="page-heading">Issues</h1>
+<div id="issues-page" class="manage-issues-page">
+  <header class="manage-issues-header">
+    <div class="manage-issues-breadcrumb">
+      <a href={"/#{@ojs_journal.path}/dashboard/editorial"}>Dashboard</a>
+      <span class="manage-issues-breadcrumb-sep">/</span> <span>Issues</span>
+    </div>
 
-    <div class="wf-panel">
-      <div class="wf-card" id="issues-list">
-        <div class="wf-card-header">
-          <h2 class="wf-card-title">All Issues</h2>
-        </div>
-        <p :if={@issues == []} class="wf-empty">No issues yet.</p>
-        <table :if={@issues != []} class="wf-table">
-          <thead>
-            <tr>
-              <th>Issue</th>
-              <th>Status</th>
-              <th>Published</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={i <- @issues} id={"issue-#{i.issue.issue_id}"}>
-              <td>{i.label}</td>
-              <td>{if i.issue.published == 1, do: "Published", else: "Future issue"}</td>
-              <td>{short_date(i.issue.date_published)}</td>
-              <td>
-                <form
-                  :if={i.issue.published == 0}
-                  method="post"
-                  action={"/#{@ojs_journal.path}/dashboard/issues/#{i.issue.issue_id}/publish"}
-                  class="wf-inline-form"
-                >
-                  <input
-                    type="hidden"
-                    name="_csrf_token"
-                    value={Plug.CSRFProtection.get_csrf_token()}
-                  />
-                  <button type="submit" class="wf-btn-link">Publish Issue</button>
-                </form>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+    <div class="manage-issues-heading">
+      <h1 class="manage-issues-title">Issues</h1>
+      <p class="manage-issues-subtitle">
+        Create and publish the issues of {@ojs_journal_name}.
+      </p>
+    </div>
+  </header>
 
-      <div class="wf-card" id="issue-create">
-        <div class="wf-card-header">
-          <h2 class="wf-card-title">Create Issue</h2>
+  <nav class="ojs-submission-tabs manage-issues-tabs" aria-label="Issue views">
+    <a
+      href={"/#{@ojs_journal.path}/dashboard/issues?view=future"}
+      class={if @view == "future", do: "active"}
+    >
+      Future Issues <span class="ojs-tab-count">{length(@future)}</span>
+    </a>
+    <a
+      href={"/#{@ojs_journal.path}/dashboard/issues?view=back-issues"}
+      class={if @view == "back-issues", do: "active"}
+    >
+      Back Issues <span class="ojs-tab-count">{length(@back)}</span>
+    </a>
+  </nav>
+
+  <div id="issues-list" class="ojs-submission-tab-panel manage-issues-panel active">
+    <div class="manage-issues-toolbar">
+      <span class="manage-issues-toolbar-hint">
+        {if @view == "future",
+          do: "Unpublished issues that have not yet been made available to readers.",
+          else: "All published issues of this journal."}
+      </span>
+    </div>
+
+    <details :if={@view == "future"} id="issue-create" class="manage-issues-create-box">
+      <summary class="btn-ojs-primary manage-issues-create">Create Issue</summary>
+
+      <form
+        method="post"
+        action={"/#{@ojs_journal.path}/dashboard/issues"}
+        class="manage-issues-form"
+      >
+        <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+        <div class="rp-field">
+          <label class="rp-label" for="issue_volume">Volume</label>
+          <input type="text" name="issue[volume]" id="issue_volume" class="review-input" />
         </div>
-        <form
-          method="post"
-          action={"/#{@ojs_journal.path}/dashboard/issues"}
-          class="wf-action-form"
-        >
-          <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
-          <label class="wf-hint" for="issue_volume">Volume</label>
-          <input type="text" name="issue[volume]" id="issue_volume" class="wf-input-inline" />
-          <label class="wf-hint" for="issue_number">Number</label>
-          <input type="text" name="issue[number]" id="issue_number" class="wf-input-inline" />
-          <label class="wf-hint" for="issue_year">Year</label>
-          <input type="text" name="issue[year]" id="issue_year" class="wf-input-inline" />
-          <label class="wf-hint" for="issue_title">Title</label>
-          <input type="text" name="issue[title]" id="issue_title" class="wf-input-inline" />
-          <button type="submit" class="wf-btn-action-primary">Create Issue</button>
-        </form>
+        <div class="rp-field">
+          <label class="rp-label" for="issue_number">Number</label>
+          <input type="text" name="issue[number]" id="issue_number" class="review-input" />
+        </div>
+        <div class="rp-field">
+          <label class="rp-label" for="issue_year">Year</label>
+          <input type="text" name="issue[year]" id="issue_year" class="review-input" />
+        </div>
+        <div class="rp-field">
+          <label class="rp-label" for="issue_title">Title</label>
+          <input type="text" name="issue[title]" id="issue_title" class="review-input" />
+        </div>
+        <button type="submit" class="btn-ojs-primary">Save</button>
+      </form>
+    </details>
+
+    <div :if={@shown != []} class="manage-issues-list">
+      <div
+        :for={i <- @shown}
+        id={"issue-#{i.issue.issue_id}"}
+        class="manage-issue-item is-open"
+      >
+        <div class="manage-issue-main">
+          <span class="settings-issue-label">{i.label}</span>
+          <span class="manage-issue-count">
+            {if i.issue.published == 1,
+              do: "Published " <> short_date(i.issue.date_published),
+              else: "Future issue"}
+          </span>
+        </div>
+
+        <div class="manage-issue-menu">
+          <a
+            href={"/#{@ojs_journal.path}/issue/view/#{i.issue.issue_id}"}
+            class="manage-issue-menu-item"
+          >
+            Preview
+          </a>
+          <form
+            :if={i.issue.published == 0}
+            method="post"
+            action={"/#{@ojs_journal.path}/dashboard/issues/#{i.issue.issue_id}/publish"}
+          >
+            <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+            <button type="submit" class="manage-issue-menu-item">Publish Issue</button>
+          </form>
+        </div>
       </div>
+    </div>
+
+    <div :if={@shown == []} class="ojs-empty-state">
+      {if @view == "future",
+        do: "No future issues have been created yet.",
+        else: "No back issues have been published yet."}
     </div>
   </div>
 </div>

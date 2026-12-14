@@ -159,6 +159,19 @@ defmodule SimpleJournalSystemWeb.OjsPublishingTest do
       assert conn |> log_in_user(au) |> get(path) |> response(403)
     end
 
+    test "tab Future dan Back Issues memisahkan issue", %{conn: conn, journal: j, manager: m} do
+      issue!(j)
+      conn = log_in_user(conn, m)
+
+      future = conn |> get("/#{j.path}/dashboard/issues") |> html_response(200)
+      assert future =~ "Future Issues"
+      assert future =~ "Vol. 1 No. 2 (2026)"
+
+      back = conn |> get("/#{j.path}/dashboard/issues?view=back-issues") |> html_response(200)
+      assert back =~ "No back issues have been published yet."
+      refute back =~ "Vol. 1 No. 2 (2026)"
+    end
+
     test "manager membuat dan menerbitkan issue lewat halaman", %{
       conn: conn,
       journal: j,

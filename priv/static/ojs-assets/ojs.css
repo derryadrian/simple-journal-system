@@ -23117,3 +23117,10 @@ body.ojs-ss-body {
 /* Logout memakai form (tanpa JavaScript) agar selalu terkirim sebagai DELETE. */
 .logout-form { margin: 0; }
 .dropdown-item.logout-btn { width: 100%; text-align: left; background: none; border: 0; font-family: inherit; cursor: pointer; }
+
+/* Create Issue: panel lipat bawaan HTML (details), tanpa JavaScript. */
+.manage-issues-create-box { margin: 0 0 16px 0; }
+.manage-issues-create-box > summary { list-style: none; cursor: pointer; display: inline-block; }
+.manage-issues-create-box > summary::-webkit-details-marker { display: none; }
+.manage-issues-form { margin-top: 12px; padding: 16px; background: #f8f9fa; border: 1px solid #e1e7ec; border-radius: 4px; max-width: 480px; }
+.manage-issue-item { flex-wrap: wrap; }
