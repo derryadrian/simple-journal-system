@@ -87,7 +87,8 @@ defmodule SimpleJournalSystem.Journals do
     {"contactName", :plain},
     {"contactEmail", :plain},
     {"onlineIssn", :plain},
-    {"printIssn", :plain}
+    {"printIssn", :plain},
+    {"reviewGuidelines", :localized}
   ]
 
   @doc "Nama pengaturan yang bisa diubah lewat halaman Settings."

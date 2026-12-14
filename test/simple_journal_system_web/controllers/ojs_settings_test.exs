@@ -58,7 +58,7 @@ defmodule SimpleJournalSystemWeb.OjsSettingsTest do
         "printIssn" => ""
       })
 
-    assert redirected_to(c) == "/#{j.path}/dashboard/settings"
+    assert redirected_to(c) == "/#{j.path}/dashboard/settings?tab=journal"
     assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "saved"
 
     assert Journals.get_journal_name(j) == "Jurnal Uji"
@@ -125,5 +125,32 @@ defmodule SimpleJournalSystemWeb.OjsSettingsTest do
     assert html =~ "Enter a valid email address."
     assert html =~ "ISSN must look like 1234-5678."
     assert Journals.get_localized_setting(j, "contactEmail") == nil
+  end
+
+  test "tab Workflow menyimpan panduan reviewer tanpa menghapus pengaturan tab Journal", %{
+    conn: conn,
+    journal: j,
+    manager: m
+  } do
+    conn = log_in_user(conn, m)
+    put_settings(conn, j, %{"name" => "Jurnal Satu", "contactName" => "Dr. A"})
+
+    html = conn |> get("/#{j.path}/dashboard/settings?tab=workflow") |> html_response(200)
+    assert html =~ "settings_reviewGuidelines"
+    refute html =~ "settings_contactEmail"
+
+    c =
+      put(conn, "/#{j.path}/dashboard/settings", %{
+        "tab" => "workflow",
+        "settings" => %{
+          "name" => "Jurnal Satu",
+          "contactName" => "Dr. A",
+          "reviewGuidelines" => "Baca dengan teliti."
+        }
+      })
+
+    assert redirected_to(c) == "/#{j.path}/dashboard/settings?tab=workflow"
+    assert Journals.get_localized_setting(j, "reviewGuidelines") == "Baca dengan teliti."
+    assert Journals.get_localized_setting(j, "contactName") == "Dr. A"
   end
 end

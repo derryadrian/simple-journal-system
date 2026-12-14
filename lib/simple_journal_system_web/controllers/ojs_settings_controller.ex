@@ -13,35 +13,40 @@ defmodule SimpleJournalSystemWeb.OjsSettingsController do
   plug :put_root_layout, html: {SimpleJournalSystemWeb.OjsLayouts, :dashboard}
   plug :require_manager
 
-  def show(conn, _params) do
+  def show(conn, params) do
     journal = conn.assigns.ojs_journal
-    render_form(conn, Journals.settings_form(journal), %{})
+    render_form(conn, Journals.settings_form(journal), %{}, tab(params))
   end
 
   def update(conn, params) do
     journal = conn.assigns.ojs_journal
     input = Map.get(params, "settings", %{})
+    tab = tab(params)
 
     case Journals.save_settings(journal, input) do
       {:ok, _} ->
         conn
         |> put_flash(:info, "Settings saved.")
-        |> redirect(to: "/#{journal.path}/dashboard/settings")
+        |> redirect(to: "/#{journal.path}/dashboard/settings?tab=#{tab}")
 
       {:error, errors} ->
         conn
         |> put_flash(:error, "Please fix the highlighted fields.")
-        |> render_form(Map.merge(Journals.settings_form(journal), input), errors)
+        |> render_form(Map.merge(Journals.settings_form(journal), input), errors, tab)
     end
   end
 
-  defp render_form(conn, values, errors) do
+  defp render_form(conn, values, errors, tab) do
     render(conn, :show,
       page_title: "Settings - #{conn.assigns.ojs_journal_name}",
       values: values,
-      errors: errors
+      errors: errors,
+      tab: tab
     )
   end
+
+  defp tab(%{"tab" => "workflow"}), do: "workflow"
+  defp tab(_params), do: "journal"
 
   defp require_manager(conn, _opts) do
     user = conn.assigns.current_scope.user
