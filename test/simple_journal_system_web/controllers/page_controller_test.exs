@@ -16,5 +16,6 @@ defmodule SimpleJournalSystemWeb.PageControllerTest do
     html = conn |> get(~p"/") |> html_response(200)
     assert html =~ ~s(href="/#{journal.path}")
     assert html =~ ~s(href="/#{journal.path}/issue/current")
+    assert html =~ "journal-card"
   end
 end

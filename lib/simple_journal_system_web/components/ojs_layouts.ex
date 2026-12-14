@@ -45,6 +45,9 @@ defmodule SimpleJournalSystemWeb.OjsLayouts do
     end
   end
 
+  @doc "Tujuan tombol Dashboard di halaman situs (di luar satu jurnal); `/` bila tidak ada."
+  def site_dashboard_path(user), do: SimpleJournalSystem.Accounts.Landing.path_for(user)
+
   @doc "Huruf awal nama user untuk tombol avatar."
   def user_initial(user) do
     (user.username || user.email || "?")
