@@ -11,9 +11,9 @@
   </head>
 
   <body class="ojs-app journal-body">
-    <header class="journal-site-header">
-      <div class="journal-header-top">
-        <div class="journal-header-links">
+    <header class="site-header">
+      <div class="header-top">
+        <div class="header-links">
           <%= if scope = assigns[:current_scope] do %>
             <div class="user-dropdown">
               <button
@@ -52,6 +52,13 @@
             <a href="/users/register" class="header-link">Register</a>
             <a href="/users/log-in" class="header-link">Login</a>
           <% end %>
+        </div>
+      </div>
+
+      <div class="header-main">
+        <div class="logo">
+          <h1>OJS</h1>
+          <span>Open Journal Systems</span>
         </div>
       </div>
     </header>
