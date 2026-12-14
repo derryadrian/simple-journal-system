@@ -210,4 +210,82 @@ defmodule SimpleJournalSystemWeb.OjsEditorialDashboardTest do
       assert html =~ "Untuk Admin"
     end
   end
+
+  describe "view berbasis review" do
+    defp add_review(submission, reviewer, attrs) do
+      base = %SimpleJournalSystem.Reviews.ReviewAssignment{
+        submission_id: submission.submission_id,
+        reviewer_id: reviewer.user_id,
+        stage_id: 3,
+        round: 1,
+        review_round_id: 1,
+        date_assigned: ~N[2026-01-01 00:00:00]
+      }
+
+      Repo.insert!(struct(base, attrs))
+    end
+
+    test "Reviews submitted dan Reviews overdue serta ringkasan per naskah",
+         %{conn: conn, journal: journal} = ctx do
+      manager = journal_manager_fixture(journal.journal_id)
+      r1 = reviewer_fixture(journal.journal_id)
+      r2 = reviewer_fixture(journal.journal_id)
+
+      done = make_submission(ctx, "Review Masuk", stage_id: 3)
+
+      add_review(done, r1, %{
+        date_confirmed: ~N[2026-01-02 00:00:00],
+        date_completed: ~N[2026-01-05 00:00:00],
+        date_due: ~N[2030-01-01 00:00:00],
+        date_response_due: ~N[2030-01-01 00:00:00]
+      })
+
+      add_review(done, r2, %{
+        date_due: ~N[2030-01-01 00:00:00],
+        date_response_due: ~N[2030-01-01 00:00:00]
+      })
+
+      late = make_submission(ctx, "Review Telat", stage_id: 3)
+
+      add_review(late, r1, %{
+        date_due: ~N[2030-01-01 00:00:00],
+        date_response_due: ~N[2020-01-01 00:00:00]
+      })
+
+      make_submission(ctx, "Belum Ada Reviewer", stage_id: 3)
+
+      submitted =
+        conn |> get_dashboard(journal, manager, "reviews-submitted") |> html_response(200)
+
+      assert submitted =~ "Reviews submitted (1)"
+      assert submitted =~ "Review Masuk"
+      assert submitted =~ "1/2 reviews submitted"
+      refute submitted =~ "Review Telat"
+
+      overdue = conn |> get_dashboard(journal, manager, "reviews-overdue") |> html_response(200)
+      assert overdue =~ "Reviews overdue (1)"
+      assert overdue =~ "Review Telat"
+      assert overdue =~ "1 overdue"
+      refute overdue =~ "Review Masuk"
+
+      peer = conn |> get_dashboard(journal, manager, "external-review") |> html_response(200)
+      assert peer =~ "Belum Ada Reviewer"
+      assert peer =~ "0/1 reviews submitted"
+    end
+
+    test "review yang dibatalkan atau ditolak tidak dihitung",
+         %{conn: conn, journal: journal} = ctx do
+      manager = journal_manager_fixture(journal.journal_id)
+      r1 = reviewer_fixture(journal.journal_id)
+      r2 = reviewer_fixture(journal.journal_id)
+      s = make_submission(ctx, "Review Batal", stage_id: 3)
+
+      add_review(s, r1, %{cancelled: 1, date_response_due: ~N[2020-01-01 00:00:00]})
+      add_review(s, r2, %{declined: 1, date_response_due: ~N[2020-01-01 00:00:00]})
+
+      html = conn |> get_dashboard(journal, manager, "reviews-overdue") |> html_response(200)
+      assert html =~ "Reviews overdue (0)"
+      refute html =~ "Review Batal"
+    end
+  end
 end

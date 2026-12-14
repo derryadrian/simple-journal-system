@@ -18,6 +18,7 @@ defmodule SimpleJournalSystem.Submissions.EditorDashboard do
   alias SimpleJournalSystem.Accounts.UserUserGroup
   alias SimpleJournalSystem.Ojs.SubmissionStatus
   alias SimpleJournalSystem.Repo
+  alias SimpleJournalSystem.Reviews.ReviewAssignment
   alias SimpleJournalSystem.Submissions.AuthorDashboard
   alias SimpleJournalSystem.Submissions.StageAssignment
   alias SimpleJournalSystem.Submissions.Submission
@@ -28,6 +29,8 @@ defmodule SimpleJournalSystem.Submissions.EditorDashboard do
     %{id: "needs-editor", label: "Needs editor"},
     %{id: "initial-review", label: "All in submission stage"},
     %{id: "external-review", label: "All in peer review"},
+    %{id: "reviews-submitted", label: "Reviews submitted"},
+    %{id: "reviews-overdue", label: "Reviews overdue"},
     %{id: "copyediting", label: "All in copyediting stage"},
     %{id: "production", label: "All in production stage"},
     %{id: "scheduled", label: "Scheduled for publication"},
@@ -36,6 +39,7 @@ defmodule SimpleJournalSystem.Submissions.EditorDashboard do
   ]
 
   @default_view "assigned-to-me"
+  @no_reviews %{assigned: 0, submitted: 0, overdue: 0}
 
   @doc "Role id user di jurnal ini (Site Admin berlaku untuk semua jurnal)."
   def roles(user_id, context_id) do
@@ -98,7 +102,8 @@ defmodule SimpleJournalSystem.Submissions.EditorDashboard do
   @doc """
   Daftar naskah untuk satu view, yang terbaru lebih dulu. Tiap baris punya
   `:submission_id`, `:title`, `:authors`, `:stage_id`, `:stage_name`, `:status`,
-  dan `:needs_editor?`.
+  `:needs_editor?`, dan `:reviews` (`%{assigned:, submitted:, overdue:}` untuk
+  putaran review terakhir; semuanya 0 bila belum ada reviewer).
   """
   def list(user_id, context_id, roles, view_id) do
     entries =
@@ -110,7 +115,9 @@ defmodule SimpleJournalSystem.Submissions.EditorDashboard do
     |> Enum.map(& &1.submission)
     |> AuthorDashboard.build_rows()
     |> Enum.zip_with(entries, fn row, entry ->
-      Map.put(row, :needs_editor?, not entry.has_editor?)
+      row
+      |> Map.put(:needs_editor?, not entry.has_editor?)
+      |> Map.put(:reviews, entry.reviews)
     end)
   end
 
@@ -134,15 +141,53 @@ defmodule SimpleJournalSystem.Submissions.EditorDashboard do
 
     mine = MapSet.new(assigned_ids(user_id, ids))
     with_editor = MapSet.new(editor_assigned_ids(ids))
+    review_stats = review_stats(ids)
 
     Enum.map(submissions, fn submission ->
       %{
         submission: submission,
         mine?: MapSet.member?(mine, submission.submission_id),
-        has_editor?: MapSet.member?(with_editor, submission.submission_id)
+        has_editor?: MapSet.member?(with_editor, submission.submission_id),
+        reviews: Map.get(review_stats, submission.submission_id, @no_reviews)
       }
     end)
   end
+
+  # Ringkasan review per naskah untuk putaran terakhir. Penugasan yang dibatalkan
+  # atau ditolak reviewer tidak dihitung. Terlambat (seperti OJS): belum dikonfirmasi
+  # dan batas jawab lewat, atau sudah dikonfirmasi tetapi batas review lewat.
+  defp review_stats([]), do: %{}
+
+  defp review_stats(ids) do
+    now = NaiveDateTime.utc_now()
+
+    Repo.all(
+      from r in ReviewAssignment,
+        where: r.submission_id in ^ids and r.cancelled == 0 and r.declined == 0
+    )
+    |> Enum.group_by(& &1.submission_id)
+    |> Map.new(fn {submission_id, assignments} ->
+      round = assignments |> Enum.map(&(&1.round || 1)) |> Enum.max()
+      current = Enum.filter(assignments, &((&1.round || 1) == round))
+
+      {submission_id,
+       %{
+         assigned: length(current),
+         submitted: Enum.count(current, &(not is_nil(&1.date_completed))),
+         overdue: Enum.count(current, &overdue?(&1, now))
+       }}
+    end)
+  end
+
+  defp overdue?(%{date_completed: done}, _now) when not is_nil(done), do: false
+
+  defp overdue?(%{date_confirmed: nil, date_response_due: due}, now),
+    do: past?(due, now)
+
+  defp overdue?(%{date_due: due}, now), do: past?(due, now)
+
+  defp past?(nil, _now), do: false
+  defp past?(due, now), do: NaiveDateTime.compare(due, now) == :lt
 
   defp assigned_to(user_id) do
     from sa in StageAssignment,
@@ -194,6 +239,8 @@ defmodule SimpleJournalSystem.Submissions.EditorDashboard do
       "needs-editor" -> queued? and not entry.has_editor?
       "initial-review" -> queued? and s.stage_id == 1
       "external-review" -> queued? and s.stage_id == 3
+      "reviews-submitted" -> queued? and s.stage_id == 3 and entry.reviews.submitted > 0
+      "reviews-overdue" -> queued? and s.stage_id == 3 and entry.reviews.overdue > 0
       "copyediting" -> queued? and s.stage_id == 4
       "production" -> queued? and s.stage_id == 5
       "scheduled" -> s.status == SubmissionStatus.scheduled()

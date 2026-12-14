@@ -38,7 +38,7 @@ defmodule SimpleJournalSystemWeb.UserAuth do
 
     conn
     |> create_or_extend_session(user, params)
-    |> redirect(to: user_return_to || signed_in_path(conn))
+    |> redirect(to: user_return_to || signed_in_path(conn, user))
   end
 
   @doc """
@@ -292,8 +292,8 @@ defmodule SimpleJournalSystemWeb.UserAuth do
   end
 
   @doc "Returns the path to redirect to after log in."
-  def signed_in_path(_conn) do
-    ~p"/"
+  def signed_in_path(_conn, user \\ nil) do
+    SimpleJournalSystem.Accounts.Landing.path_for(user)
   end
 
   @doc """

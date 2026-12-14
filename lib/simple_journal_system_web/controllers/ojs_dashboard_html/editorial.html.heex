@@ -88,6 +88,20 @@
                   <span :if={submission.needs_editor?} class="editorial-needs-editor">
                     Needs editor
                   </span>
+                  <span
+                    :if={submission.reviews.assigned > 0}
+                    class="editorial-reviews"
+                    id={"reviews-#{submission.submission_id}"}
+                  >
+                    {submission.reviews.submitted}/{submission.reviews.assigned} reviews submitted
+                  </span>
+                  <span
+                    :if={submission.reviews.overdue > 0}
+                    class="editorial-reviews-overdue"
+                    id={"overdue-#{submission.submission_id}"}
+                  >
+                    {submission.reviews.overdue} overdue
+                  </span>
                 </td>
 
                 <td class="col-actions">
