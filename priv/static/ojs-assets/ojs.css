@@ -23113,3 +23113,7 @@ body.ojs-ss-body {
 
 /* Pesan error di form pengaturan */
 .wf-error { color: #b3261e; font-size: 13px; margin: 2px 0 8px 0; }
+
+/* Logout memakai form (tanpa JavaScript) agar selalu terkirim sebagai DELETE. */
+.logout-form { margin: 0; }
+.dropdown-item.logout-btn { width: 100%; text-align: left; background: none; border: 0; font-family: inherit; cursor: pointer; }
