@@ -16,7 +16,7 @@ defmodule SimpleJournalSystemWeb.UserLive.LoginTest do
     test "has a link to the registration page", %{conn: conn} do
       {:ok, lv, _html} = live(conn, ~p"/users/log-in")
 
-      assert has_element?(lv, ~s(main a[href="/users/register"]), "Register")
+      assert has_element?(lv, ~s(.login-form a[href="/users/register"]), "Register")
     end
   end
 

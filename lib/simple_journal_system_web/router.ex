@@ -142,7 +142,8 @@ defmodule SimpleJournalSystemWeb.Router do
     pipe_through [:browser]
 
     live_session :current_user,
-      on_mount: [{SimpleJournalSystemWeb.UserAuth, :mount_current_scope}] do
+      on_mount: [{SimpleJournalSystemWeb.UserAuth, :mount_current_scope}],
+      root_layout: {SimpleJournalSystemWeb.OjsLayouts, :site} do
       live "/users/register", UserLive.Registration, :new
       live "/users/log-in", UserLive.Login, :new
     end
