@@ -8,6 +8,7 @@ defmodule SimpleJournalSystemWeb.OjsReviewerController do
   use SimpleJournalSystemWeb, :controller
 
   alias SimpleJournalSystem.Journals
+  alias SimpleJournalSystem.Notifications
   alias SimpleJournalSystem.Reviews.ReviewerFlow
   alias SimpleJournalSystem.Submissions.FileStorage
 
@@ -81,6 +82,8 @@ defmodule SimpleJournalSystemWeb.OjsReviewerController do
 
       case ReviewerFlow.submit(assignment, user, attrs) do
         {:ok, _} ->
+          Notifications.review_submitted(assignment, conn.assigns.ojs_journal)
+
           conn
           |> put_flash(:info, "Your review has been submitted. Thank you.")
           |> redirect(to: show_path(conn, assignment))

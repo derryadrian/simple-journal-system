@@ -9,6 +9,7 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
 
   use SimpleJournalSystemWeb, :controller
 
+  alias SimpleJournalSystem.Notifications
   alias SimpleJournalSystem.Reviews.Assignments, as: ReviewerAssignments
   alias SimpleJournalSystem.Reviews.Revisions
   alias SimpleJournalSystem.Submissions.Copyediting
@@ -69,7 +70,8 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
   def add_discussion(conn, %{"id" => id} = params) do
     with_participant(conn, id, fn submission, user, _see_all?, back ->
       case Discussions.create(submission, user, params) do
-        {:ok, _} ->
+        {:ok, query_id} ->
+          Notifications.discussion(submission, conn.assigns.ojs_journal, query_id, user, :new)
           conn |> put_flash(:info, "Discussion added.") |> redirect(to: back)
 
         {:error, reason} ->
@@ -82,6 +84,7 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
     with_participant(conn, id, fn submission, user, see_all?, back ->
       with {qid, ""} <- Integer.parse(query_id),
            {:ok, _} <- Discussions.reply(submission, qid, user, see_all?, params["contents"]) do
+        Notifications.discussion(submission, conn.assigns.ojs_journal, qid, user, :reply)
         conn |> put_flash(:info, "Reply posted.") |> redirect(to: back)
       else
         {:error, reason} ->
@@ -332,6 +335,7 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
 
         case Decisions.decide(submission, user, to_string(params["decision"]), file_ids) do
           {:ok, _} ->
+            Notifications.decision(submission, journal, to_string(params["decision"]))
             conn |> put_flash(:info, "Decision recorded.") |> redirect(to: back)
 
           {:error, _} ->
@@ -359,7 +363,8 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
       }
 
       case ReviewerAssignments.assign(submission, user, attrs) do
-        {:ok, _} ->
+        {:ok, assignment} ->
+          Notifications.review_request(assignment, conn.assigns.ojs_journal)
           conn |> put_flash(:info, "Reviewer assigned.") |> redirect(to: back)
 
         {:error, reason} ->

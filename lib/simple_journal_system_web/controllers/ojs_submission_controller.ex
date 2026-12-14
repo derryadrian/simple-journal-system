@@ -10,6 +10,7 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
   use SimpleJournalSystemWeb, :controller
 
   alias SimpleJournalSystem.Journals
+  alias SimpleJournalSystem.Notifications
   alias SimpleJournalSystem.Submissions
   alias SimpleJournalSystem.Submissions.AuthorDashboard
   alias SimpleJournalSystem.Submissions.AuthorFiles
@@ -282,6 +283,7 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
       case Submit.submit(draft.submission, user) do
         {:ok, submission} ->
           path = conn.assigns.ojs_journal.path
+          Notifications.submission_received(submission, conn.assigns.ojs_journal)
           redirect(conn, to: "/#{path}/submission/wizard/#{submission.submission_id}/complete")
 
         {:error, errors} ->
