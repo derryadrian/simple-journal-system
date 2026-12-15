@@ -10,8 +10,9 @@ defmodule SimpleJournalSystemWeb.UserLive.SettingsTest do
     test "renders settings page", %{conn: conn} do
       user = user_fixture()
       {:ok, _lv, html} = conn |> log_in_user(user) |> live(~p"/users/settings")
-
       assert html =~ "Profile"
+
+      {:ok, _lv, html} = conn |> log_in_user(user) |> live(~p"/users/settings?tab=contact")
       assert html =~ user.email
     end
 
@@ -127,11 +128,14 @@ defmodule SimpleJournalSystemWeb.UserLive.SettingsTest do
 
       html =
         lv
-        |> form("#identity_form", profile: %{given_name: "Budi", family_name: "Santoso"})
+        |> form("#identity_form",
+          profile: %{given_name: "Budi", family_name: "Santoso", initials: "bs"}
+        )
         |> render_submit()
 
       assert html =~ "Profile saved."
       assert Workflow.display_names([user.user_id])[user.user_id] =~ "Budi"
+      assert Accounts.profile_values(user).initials == "BS"
     end
 
     test "nama depan wajib diisi", %{conn: conn} do
@@ -148,14 +152,25 @@ defmodule SimpleJournalSystemWeb.UserLive.SettingsTest do
 
       html =
         lv
-        |> form("#contact_form", profile: %{country: "ID", phone: "0812", affiliation: "Unpad"})
+        |> form("#contact_form",
+          profile: %{
+            country: "ID",
+            phone: "0812",
+            affiliation: "Unpad",
+            signature: "Salam",
+            languages: ["id"]
+          }
+        )
         |> render_submit()
 
       assert html =~ "Contact saved."
       saved = Accounts.get_user!(user.user_id)
       assert saved.country == "ID"
       assert saved.phone == "0812"
-      assert Accounts.profile_values(saved).affiliation == "Unpad"
+      values = Accounts.profile_values(saved)
+      assert values.affiliation == "Unpad"
+      assert values.signature == "Salam"
+      assert values.working_languages == ["id"]
     end
 
     test "negara wajib dipilih", %{conn: conn} do

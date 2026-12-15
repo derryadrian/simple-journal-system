@@ -374,7 +374,7 @@ defmodule SimpleJournalSystem.Accounts do
 
   ## Profil user (halaman Profile)
 
-  @profile_setting_names ~w(givenName familyName preferredPublicName affiliation biography)
+  @profile_setting_names ~w(givenName familyName preferredPublicName avatarInitials affiliation signature biography)
 
   @doc """
   Nilai profil user dari `user_settings` (bahasa "en" diutamakan) dan kolom `users`:
@@ -399,6 +399,9 @@ defmodule SimpleJournalSystem.Accounts do
       given_name: pick.("givenName"),
       family_name: pick.("familyName"),
       public_name: pick.("preferredPublicName"),
+      initials: pick.("avatarInitials"),
+      signature: pick.("signature"),
+      working_languages: working_languages(user.user_id),
       affiliation: pick.("affiliation"),
       biography: pick.("biography"),
       interests: user_interests_text(user.user_id)
@@ -415,7 +418,8 @@ defmodule SimpleJournalSystem.Accounts do
       save_user_settings(user.user_id, %{
         "givenName" => given,
         "familyName" => attr(attrs, "family_name"),
-        "preferredPublicName" => attr(attrs, "public_name")
+        "preferredPublicName" => attr(attrs, "public_name"),
+        "avatarInitials" => attrs |> attr("initials") |> String.slice(0, 2) |> String.upcase()
       })
 
       {:ok, :saved}
@@ -438,7 +442,12 @@ defmodule SimpleJournalSystem.Accounts do
         ]
       )
 
-      save_user_settings(user.user_id, %{"affiliation" => attr(attrs, "affiliation")})
+      save_user_settings(user.user_id, %{
+        "affiliation" => attr(attrs, "affiliation"),
+        "signature" => attr(attrs, "signature")
+      })
+
+      save_working_languages(user.user_id, Map.get(attrs, "languages", []))
       {:ok, :saved}
     end
   end
@@ -530,6 +539,41 @@ defmodule SimpleJournalSystem.Accounts do
         select: s.setting_value
     )
     |> Enum.join(", ")
+  end
+
+  # Bahasa kerja disimpan satu baris tanpa locale, dipisah koma (mis. "en,id").
+  defp working_languages(user_id) do
+    value =
+      Repo.one(
+        from s in "user_settings",
+          where: s.user_id == ^user_id and s.setting_name == "workingLanguages",
+          select: s.setting_value,
+          limit: 1
+      )
+
+    String.split(value || "", ",", trim: true)
+  end
+
+  defp save_working_languages(user_id, languages) do
+    languages = languages |> List.wrap() |> Enum.filter(&(&1 in ["en", "id"]))
+
+    Repo.delete_all(
+      from s in "user_settings",
+        where: s.user_id == ^user_id and s.setting_name == "workingLanguages"
+    )
+
+    if languages != [] do
+      Repo.insert_all("user_settings", [
+        %{
+          user_id: user_id,
+          locale: "",
+          setting_name: "workingLanguages",
+          setting_value: Enum.join(languages, ",")
+        }
+      ])
+    end
+
+    :ok
   end
 
   # Mengganti nilai pengaturan user di bahasa UI (en) dan bahasa utama situs.
