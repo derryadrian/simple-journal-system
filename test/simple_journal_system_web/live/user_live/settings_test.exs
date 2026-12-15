@@ -11,8 +11,22 @@ defmodule SimpleJournalSystemWeb.UserLive.SettingsTest do
       user = user_fixture()
       {:ok, _lv, html} = conn |> log_in_user(user) |> live(~p"/users/settings")
 
-      assert html =~ "Account Settings"
+      assert html =~ "Profile"
       assert html =~ user.email
+    end
+
+    test "tab Roles menampilkan role user per jurnal", %{conn: conn} do
+      {:ok, journal} =
+        SimpleJournalSystem.Journals.create_journal(%{
+          path: "prof-#{System.unique_integer([:positive])}",
+          primary_locale: "en"
+        })
+
+      user = author_fixture(journal.journal_id)
+      {:ok, _lv, html} = conn |> log_in_user(user) |> live(~p"/users/settings?tab=roles")
+
+      assert html =~ journal.path
+      assert html =~ "Author"
     end
 
     test "redirects to login if user is not logged in", %{conn: conn} do
@@ -29,7 +43,7 @@ defmodule SimpleJournalSystemWeb.UserLive.SettingsTest do
     end
 
     test "renders errors with invalid data (phx-change)", %{conn: conn} do
-      {:ok, lv, _html} = live(conn, ~p"/users/settings")
+      {:ok, lv, _html} = live(conn, ~p"/users/settings?tab=password")
 
       result =
         lv
@@ -47,7 +61,7 @@ defmodule SimpleJournalSystemWeb.UserLive.SettingsTest do
     end
 
     test "renders error when current password is wrong", %{conn: conn} do
-      {:ok, lv, _html} = live(conn, ~p"/users/settings")
+      {:ok, lv, _html} = live(conn, ~p"/users/settings?tab=password")
 
       result =
         lv
@@ -64,7 +78,7 @@ defmodule SimpleJournalSystemWeb.UserLive.SettingsTest do
     end
 
     test "updates the user password", %{conn: conn, user: user} do
-      {:ok, lv, _html} = live(conn, ~p"/users/settings")
+      {:ok, lv, _html} = live(conn, ~p"/users/settings?tab=password")
 
       form =
         form(lv, "#password_form", %{

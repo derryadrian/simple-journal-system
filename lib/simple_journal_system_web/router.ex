@@ -131,7 +131,8 @@ defmodule SimpleJournalSystemWeb.Router do
     pipe_through [:browser, :require_authenticated_user]
 
     live_session :require_authenticated_user,
-      on_mount: [{SimpleJournalSystemWeb.UserAuth, :require_authenticated}] do
+      on_mount: [{SimpleJournalSystemWeb.UserAuth, :require_authenticated}],
+      root_layout: {SimpleJournalSystemWeb.OjsLayouts, :site} do
       live "/users/settings", UserLive.Settings, :edit
     end
 
