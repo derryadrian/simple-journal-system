@@ -48,13 +48,118 @@
       {editorial_view_label(@current_view)} ({length(@submissions)})
     </h1>
 
+    <div class="content-toolbar">
+      <div class="toolbar-left">
+        <details class="editorial-filters" open={@stage != ""}>
+          <summary class="btn-filter">Filters</summary>
+          <form
+            method="get"
+            action={"/#{@ojs_journal.path}/dashboard/editorial"}
+            id="editorial-filter"
+          >
+            <input type="hidden" name="currentViewId" value={@current_view} />
+            <input type="hidden" name="q" value={@q} />
+            <input type="hidden" name="sort" value={@sort} />
+            <label for="filter-stage">Stage</label>
+            <select id="filter-stage" name="stage">
+              <option value="">All</option>
+              <option
+                :for={{id, label} <- EditorDashboard.stage_filters()}
+                value={id}
+                selected={@stage == id}
+              >
+                {label}
+              </option>
+            </select>
+            <button type="submit" class="btn-filter">Apply</button>
+          </form>
+        </details>
+        <button type="button" class="btn-more" title="More">···</button>
+      </div>
+
+      <div class="toolbar-right">
+        <form
+          method="get"
+          action={"/#{@ojs_journal.path}/dashboard/editorial"}
+          id="editorial-search"
+          class="search-box"
+        >
+          <input type="hidden" name="currentViewId" value={@current_view} />
+          <input type="hidden" name="stage" value={@stage} />
+          <input type="hidden" name="sort" value={@sort} />
+          <svg
+            class="search-icon"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input
+            type="text"
+            name="q"
+            value={@q}
+            placeholder="Search submissions, ID, authors, ..."
+            class="search-input"
+          />
+        </form>
+      </div>
+    </div>
+
     <div class="submissions-table-wrapper">
       <table class="submissions-table">
         <thead>
           <tr>
-            <th class="col-id">ID</th>
+            <th class="col-id">
+              <a href={
+                editorial_path(@ojs_journal, @current_view,
+                  q: @q,
+                  stage: @stage,
+                  sort: next_sort(@sort, "id")
+                )
+              }>
+                ID
+              </a>
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="M7 15l5 5 5-5"></path>
+                <path d="M7 9l5-5 5 5"></path>
+              </svg>
+            </th>
             <th class="col-submissions">SUBMISSIONS</th>
             <th class="col-stage">STAGE</th>
+            <th class="col-days">
+              <a href={
+                editorial_path(@ojs_journal, @current_view,
+                  q: @q,
+                  stage: @stage,
+                  sort: next_sort(@sort, "days")
+                )
+              }>
+                DAYS
+              </a>
+              <svg
+                width="12"
+                height="12"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="M7 15l5 5 5-5"></path>
+                <path d="M7 9l5-5 5 5"></path>
+              </svg>
+            </th>
             <th class="col-editorial">EDITORIAL ACTIVITY</th>
             <th class="col-actions">ACTIONS</th>
           </tr>
@@ -63,7 +168,7 @@
         <tbody>
           <%= if @submissions == [] do %>
             <tr>
-              <td colspan="5" class="no-items">No Items</td>
+              <td colspan="6" class="no-items">No Items</td>
             </tr>
           <% else %>
             <%= for submission <- @submissions do %>
@@ -84,9 +189,38 @@
                   </span>
                 </td>
 
+                <td class="col-days">{submission.days}</td>
+
                 <td class="col-editorial">
                   <span :if={submission.needs_editor?} class="editorial-needs-editor">
                     Needs editor
+                  </span>
+                  <a
+                    :if={submission.needs_editor?}
+                    href={"/#{@ojs_journal.path}/workflow/access/#{submission.submission_id}"}
+                    class="btn-editorial-action"
+                  >
+                    Assign Editor
+                  </a>
+                  <a
+                    :if={
+                      not submission.needs_editor? and submission.stage_id == 3 and
+                        submission.reviews.assigned == 0
+                    }
+                    href={"/#{@ojs_journal.path}/workflow/access/#{submission.submission_id}"}
+                    class="btn-editorial-action"
+                  >
+                    Assign Reviewers
+                  </a>
+                  <span
+                    :if={
+                      submission.stage_id == 3 and submission.reviews.assigned > 0 and
+                        submission.reviews.submitted == submission.reviews.assigned
+                    }
+                    class="editorial-decision-needed"
+                    id={"decision-needed-#{submission.submission_id}"}
+                  >
+                    All reviews are confirmed and a decision is needed
                   </span>
                   <span
                     :if={submission.reviews.assigned > 0}
@@ -107,7 +241,7 @@
                 <td class="col-actions">
                   <a
                     href={"/#{@ojs_journal.path}/workflow/access/#{submission.submission_id}"}
-                    class="btn-view"
+                    class="editorial-view-link"
                   >
                     View
                   </a>

@@ -57,7 +57,17 @@ defmodule SimpleJournalSystemWeb.OjsDashboardController do
         views: EditorDashboard.views(roles),
         counts: EditorDashboard.counts(user.user_id, journal.journal_id, roles),
         current_view: current_view,
-        submissions: EditorDashboard.list(user.user_id, journal.journal_id, roles, current_view)
+        q: params["q"] || "",
+        stage: params["stage"] || "",
+        sort: params["sort"] || "id_desc",
+        submissions:
+          user.user_id
+          |> EditorDashboard.list(journal.journal_id, roles, current_view)
+          |> EditorDashboard.refine(
+            q: params["q"],
+            stage: params["stage"],
+            sort: params["sort"]
+          )
       )
     else
       conn

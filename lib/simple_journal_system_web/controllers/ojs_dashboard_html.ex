@@ -14,6 +14,22 @@ defmodule SimpleJournalSystemWeb.OjsDashboardHTML do
 
   def editorial_view_label(view_id), do: EditorDashboard.view_label(view_id)
 
+  @doc "Alamat daftar editorial dengan parameter saring/urut (nilai kosong dibuang)."
+  def editorial_path(journal, view, params) do
+    query =
+      [currentViewId: view, q: params[:q], stage: params[:stage], sort: params[:sort]]
+      |> Enum.reject(fn {_k, v} -> v in [nil, ""] end)
+      |> URI.encode_query()
+
+    "/#{journal.path}/dashboard/editorial?#{query}"
+  end
+
+  @doc "Urutan berikutnya saat judul kolom diklik: naik, lalu turun."
+  def next_sort(current, "id"), do: if(current == "id_desc", do: "id_asc", else: "id_desc")
+
+  def next_sort(current, "days"),
+    do: if(current == "days_desc", do: "days_asc", else: "days_desc")
+
   @doc "Kelas CSS titik tahap (stage-submission, stage-review, ...)."
   def stage_class(1), do: "stage-submission"
   def stage_class(3), do: "stage-review"

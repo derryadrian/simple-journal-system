@@ -102,7 +102,7 @@ defmodule SimpleJournalSystem.Submissions.EditorDashboard do
   @doc """
   Daftar naskah untuk satu view, yang terbaru lebih dulu. Tiap baris punya
   `:submission_id`, `:title`, `:authors`, `:stage_id`, `:stage_name`, `:status`,
-  `:needs_editor?`, dan `:reviews` (`%{assigned:, submitted:, overdue:}` untuk
+  `:needs_editor?`, `:days`, dan `:reviews` (`%{assigned:, submitted:, overdue:}` untuk
   putaran review terakhir; semuanya 0 bila belum ada reviewer).
   """
   def list(user_id, context_id, roles, view_id) do
@@ -118,7 +118,58 @@ defmodule SimpleJournalSystem.Submissions.EditorDashboard do
       row
       |> Map.put(:needs_editor?, not entry.has_editor?)
       |> Map.put(:reviews, entry.reviews)
+      |> Map.put(:days, days_since(entry.submission.date_submitted))
     end)
+  end
+
+  @doc """
+  Mempersempit dan mengurutkan baris hasil `list/4`.
+
+  `opts`: `:q` (cari di ID, judul, nama penulis), `:stage` (id tahap sebagai teks:
+  "1", "3", "4", "5") dan `:sort` ("id_asc", "id_desc", "days_asc", "days_desc").
+  """
+  def refine(rows, opts) do
+    rows
+    |> search(opts[:q])
+    |> by_stage(opts[:stage])
+    |> sort_rows(opts[:sort])
+  end
+
+  @stage_ids ~w(1 3 4 5)
+
+  def stage_filters,
+    do: [{"1", "Submission"}, {"3", "Review"}, {"4", "Copyediting"}, {"5", "Production"}]
+
+  defp search(rows, q) when q in [nil, ""], do: rows
+
+  defp search(rows, q) do
+    needle = q |> String.trim() |> String.downcase()
+
+    Enum.filter(rows, fn row ->
+      haystack =
+        [to_string(row.submission_id), row.title || "" | List.wrap(row.authors)]
+        |> Enum.join(" ")
+        |> String.downcase()
+
+      String.contains?(haystack, needle)
+    end)
+  end
+
+  defp by_stage(rows, stage) when stage in @stage_ids,
+    do: Enum.filter(rows, &(to_string(&1.stage_id) == stage))
+
+  defp by_stage(rows, _), do: rows
+
+  defp sort_rows(rows, "id_asc"), do: Enum.sort_by(rows, & &1.submission_id, :asc)
+  defp sort_rows(rows, "days_asc"), do: Enum.sort_by(rows, & &1.days, :asc)
+  defp sort_rows(rows, "days_desc"), do: Enum.sort_by(rows, & &1.days, :desc)
+  defp sort_rows(rows, _), do: Enum.sort_by(rows, & &1.submission_id, :desc)
+
+  # Lama naskah sejak dikirim, dalam hari.
+  defp days_since(nil), do: 0
+
+  defp days_since(date_submitted) do
+    max(NaiveDateTime.diff(NaiveDateTime.utc_now(), date_submitted, :day), 0)
   end
 
   # --- query ---------------------------------------------------------------

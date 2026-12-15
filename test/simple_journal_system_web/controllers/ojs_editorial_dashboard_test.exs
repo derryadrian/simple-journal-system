@@ -288,4 +288,46 @@ defmodule SimpleJournalSystemWeb.OjsEditorialDashboardTest do
       refute html =~ "Review Batal"
     end
   end
+
+  describe "pencarian, filter, dan urutan" do
+    test "q mencari judul, filter stage menyaring, sort mengurutkan",
+         %{conn: conn, journal: journal} = ctx do
+      manager = journal_manager_fixture(journal.journal_id)
+      make_submission(ctx, "Alpha Penelitian")
+      make_submission(ctx, "Beta Review", stage_id: 3)
+
+      get_with = fn query ->
+        conn
+        |> log_in_user(manager)
+        |> get("/#{journal.path}/dashboard/editorial?currentViewId=active&#{query}")
+        |> html_response(200)
+      end
+
+      html = get_with.("q=alpha")
+      assert html =~ "Alpha Penelitian"
+      refute html =~ "Beta Review"
+
+      html = get_with.("stage=3")
+      assert html =~ "Beta Review"
+      refute html =~ "Alpha Penelitian"
+
+      html = get_with.("sort=id_asc")
+      {a, _} = :binary.match(html, "Alpha Penelitian")
+      {b, _} = :binary.match(html, "Beta Review")
+      assert a < b
+
+      html = get_with.("")
+      assert html =~ "DAYS"
+      assert html =~ ~s(id="editorial-search")
+    end
+
+    test "naskah tanpa editor punya tombol Assign Editor",
+         %{conn: conn, journal: journal} = ctx do
+      manager = journal_manager_fixture(journal.journal_id)
+      make_submission(ctx, "Tanpa Editor")
+
+      html = conn |> get_dashboard(journal, manager, "needs-editor") |> html_response(200)
+      assert html =~ "Assign Editor"
+    end
+  end
 end
