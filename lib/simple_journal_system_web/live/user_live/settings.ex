@@ -4,9 +4,15 @@ defmodule SimpleJournalSystemWeb.UserLive.Settings do
   alias SimpleJournalSystem.Accounts
   alias SimpleJournalSystem.Accounts.Countries
   alias SimpleJournalSystem.Accounts.User
-  alias SimpleJournalSystem.Submissions.Workflow
 
-  @tabs [{"identity", "Identity"}, {"roles", "Roles"}, {"password", "Password"}]
+  @tabs [
+    {"identity", "Identity"},
+    {"contact", "Contact"},
+    {"roles", "Roles"},
+    {"public", "Public"},
+    {"password", "Password"}
+  ]
+  @tab_ids Enum.map(@tabs, &elem(&1, 0))
 
   @impl true
   def render(assigns) do
@@ -30,31 +36,97 @@ defmodule SimpleJournalSystemWeb.UserLive.Settings do
           </.link>
         </nav>
 
+        <p :if={@notice} class="form-note" id="profile-notice">{@notice}</p>
+
         <div :if={@tab == "identity"} id="profile-identity" class="register-form">
-          <div class="form-group">
-            <label>Username</label>
-            <input type="text" value={@user.username} readonly />
-          </div>
-          <div class="form-group">
-            <label>Name</label>
-            <input type="text" value={@display_name} readonly />
-          </div>
-          <div class="form-group">
-            <label>Email</label>
-            <input type="text" value={@user.email} readonly />
-          </div>
-          <div :if={@country} class="form-group">
-            <label>Country</label>
-            <input type="text" value={@country} readonly />
-          </div>
+          <form id="identity_form" phx-submit="save_identity">
+            <div class="form-group">
+              <label for="profile_username">Username</label>
+              <input type="text" id="profile_username" value={@user.username} readonly />
+            </div>
+            <.text_field
+              name="given_name"
+              label="Given Name *"
+              value={@values.given_name}
+              error={@errors[:given_name]}
+            />
+            <.text_field name="family_name" label="Family Name" value={@values.family_name} />
+            <.text_field
+              name="public_name"
+              label="Preferred Public Name"
+              value={@values.public_name}
+            />
+            <div class="form-footer">
+              <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+          </form>
+        </div>
+
+        <div :if={@tab == "contact"} id="profile-contact" class="register-form">
+          <form id="contact_form" phx-submit="save_contact">
+            <div class="form-group">
+              <label for="profile_email">Email</label>
+              <input type="text" id="profile_email" value={@user.email} readonly />
+            </div>
+            <.text_field name="phone" label="Phone" value={@user.phone || ""} />
+            <.text_field name="affiliation" label="Affiliation" value={@values.affiliation} />
+            <div class="form-group">
+              <label for="profile_mailing_address">Mailing Address</label>
+              <textarea id="profile_mailing_address" name="profile[mailing_address]" rows="3">{@user.mailing_address}</textarea>
+            </div>
+            <div class="form-group">
+              <label for="profile_country">Country *</label>
+              <select id="profile_country" name="profile[country]">
+                <option value=""></option>
+                {Phoenix.HTML.Form.options_for_select(@countries, @user.country)}
+              </select>
+              <p :if={@errors[:country]} class="form-error">{@errors[:country]}</p>
+            </div>
+            <div class="form-footer">
+              <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+          </form>
         </div>
 
         <div :if={@tab == "roles"} id="profile-roles" class="register-form">
-          <p :if={@roles == []} class="form-note">You have no roles in any journal yet.</p>
-          <div :for={{path, names} <- @roles} class="form-group">
-            <label>{path}</label>
-            <p>{Enum.join(names, ", ")}</p>
-          </div>
+          <form id="roles_form" phx-submit="save_roles">
+            <p :if={@role_options == []} class="form-note">
+              No journal accepts self-registration for additional roles.
+            </p>
+            <div
+              :for={j <- @role_options}
+              class="form-group"
+              id={"profile-journal-#{j.path}"}
+            >
+              <label>{j.name}</label>
+              <label :for={g <- j.groups}>
+                <input type="checkbox" name={"groups[#{g.id}]"} value="true" checked={g.held?} />
+                {g.label}
+              </label>
+            </div>
+            <.text_field name="interests" label="Reviewing interests" value={@values.interests} />
+            <div class="form-footer">
+              <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+          </form>
+        </div>
+
+        <div :if={@tab == "public"} id="profile-public" class="register-form">
+          <form id="public_form" phx-submit="save_public">
+            <div class="form-group">
+              <label for="profile_biography">Bio Statement (e.g., department and rank)</label>
+              <textarea id="profile_biography" name="profile[biography]" rows="5">{@values.biography}</textarea>
+            </div>
+            <.text_field
+              name="url"
+              label="Homepage URL"
+              value={@user.url || ""}
+              error={@errors[:url]}
+            />
+            <div class="form-footer">
+              <button type="submit" class="btn btn-primary">Save</button>
+            </div>
+          </form>
         </div>
 
         <div :if={@tab == "password"} class="register-form">
@@ -97,6 +169,22 @@ defmodule SimpleJournalSystemWeb.UserLive.Settings do
     """
   end
 
+  attr :name, :string, required: true
+  attr :label, :string, required: true
+  attr :value, :string, default: ""
+  attr :error, :string, default: nil
+
+  # Kolom teks sederhana; nilainya dikirim sebagai `profile[nama]`.
+  defp text_field(assigns) do
+    ~H"""
+    <div class="form-group">
+      <label for={"profile_#{@name}"}>{@label}</label>
+      <input type="text" id={"profile_#{@name}"} name={"profile[#{@name}]"} value={@value} />
+      <p :if={@error} class="form-error">{@error}</p>
+    </div>
+    """
+  end
+
   attr :field, Phoenix.HTML.FormField, required: true
   attr :label, :string, required: true
   attr :autocomplete, :string, default: nil
@@ -134,35 +222,70 @@ defmodule SimpleJournalSystemWeb.UserLive.Settings do
       socket
       |> assign(:tabs, @tabs)
       |> assign(:tab, "identity")
-      |> assign(:user, user)
-      |> assign(:display_name, Map.get(Workflow.display_names([user.user_id]), user.user_id))
-      |> assign(:country, user.country && Countries.name(user.country))
-      |> assign(:roles, role_names(user.user_id))
+      |> assign(:countries, Countries.options())
+      |> assign(:notice, nil)
+      |> assign(:errors, %{})
       |> assign(:current_email, user.email)
       |> assign(:password_form, to_form(changeset))
       |> assign(:trigger_submit, false)
+      |> load_profile(user)
 
     {:ok, socket}
   end
 
   @impl true
   def handle_params(params, _uri, socket) do
-    tab =
-      if params["tab"] in ["identity", "roles", "password"], do: params["tab"], else: "identity"
-
-    {:noreply, assign(socket, :tab, tab)}
+    tab = if params["tab"] in @tab_ids, do: params["tab"], else: "identity"
+    {:noreply, assign(socket, tab: tab, notice: nil, errors: %{})}
   end
 
-  # Role user per jurnal: `[{path_jurnal, ["Author", "Reviewer"]}]`.
-  defp role_names(user_id) do
-    user_id
-    |> Accounts.list_user_roles()
-    |> Enum.group_by(& &1.journal_path, & &1.role_name)
-    |> Enum.map(fn {path, names} -> {path, Enum.uniq(names)} end)
-    |> Enum.sort()
+  # Data profil terbaru dari database (setelah simpan, tampilan ikut diperbarui).
+  defp load_profile(socket, user) do
+    user = Accounts.get_user!(user.user_id)
+
+    socket
+    |> assign(:user, user)
+    |> assign(:values, Accounts.profile_values(user))
+    |> assign(:role_options, Accounts.profile_role_options(user))
   end
 
   @impl true
+  def handle_event("save_identity", %{"profile" => attrs}, socket) do
+    save(socket, Accounts.update_profile_identity(socket.assigns.user, attrs), "Profile saved.")
+  end
+
+  def handle_event("save_contact", %{"profile" => attrs}, socket) do
+    save(socket, Accounts.update_profile_contact(socket.assigns.user, attrs), "Contact saved.")
+  end
+
+  def handle_event("save_public", %{"profile" => attrs}, socket) do
+    save(
+      socket,
+      Accounts.update_profile_public(socket.assigns.user, attrs),
+      "Public profile saved."
+    )
+  end
+
+  def handle_event("save_roles", params, socket) do
+    ids =
+      params
+      |> Map.get("groups", %{})
+      |> Enum.flat_map(fn {id, _} ->
+        case Integer.parse(id) do
+          {n, ""} -> [n]
+          _ -> []
+        end
+      end)
+
+    interests = get_in(params, ["profile", "interests"]) || ""
+
+    save(
+      socket,
+      Accounts.update_profile_roles(socket.assigns.user, ids, interests),
+      "Roles saved."
+    )
+  end
+
   def handle_event("validate_password", %{"user" => user_params}, socket) do
     form =
       socket.assigns.current_scope.user
@@ -188,5 +311,16 @@ defmodule SimpleJournalSystemWeb.UserLive.Settings do
       {:error, changeset} ->
         {:noreply, assign(socket, password_form: to_form(changeset))}
     end
+  end
+
+  defp save(socket, {:ok, _}, message) do
+    {:noreply,
+     socket
+     |> load_profile(socket.assigns.user)
+     |> assign(notice: message, errors: %{})}
+  end
+
+  defp save(socket, {:error, errors}, _message) do
+    {:noreply, assign(socket, notice: nil, errors: errors)}
   end
 end

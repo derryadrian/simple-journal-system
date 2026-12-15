@@ -17,6 +17,9 @@ defmodule SimpleJournalSystem.Accounts do
 
   ## Database getters
 
+  @doc "Mengambil user berdasarkan id; error bila tidak ada."
+  def get_user!(user_id), do: Repo.get!(User, user_id)
+
   # Diubah: mendukung login dengan email ATAU username
   def get_user_by_email(email) do
     get_user_by_email_or_username(email)
@@ -368,6 +371,191 @@ defmodule SimpleJournalSystem.Accounts do
         id
       end
   end
+
+  ## Profil user (halaman Profile)
+
+  @profile_setting_names ~w(givenName familyName preferredPublicName affiliation biography)
+
+  @doc """
+  Nilai profil user dari `user_settings` (bahasa "en" diutamakan) dan kolom `users`:
+  `%{given_name, family_name, public_name, affiliation, biography, interests}`.
+  """
+  def profile_values(%User{} = user) do
+    rows =
+      Repo.all(
+        from s in "user_settings",
+          where: s.user_id == ^user.user_id and s.setting_name in ^@profile_setting_names,
+          order_by: [asc: s.user_setting_id],
+          select: {s.setting_name, s.locale, s.setting_value}
+      )
+
+    pick = fn name ->
+      candidates = Enum.filter(rows, fn {n, _l, v} -> n == name and v not in [nil, ""] end)
+      found = Enum.find(candidates, fn {_n, l, _v} -> l == "en" end) || List.first(candidates)
+      if found, do: elem(found, 2), else: ""
+    end
+
+    %{
+      given_name: pick.("givenName"),
+      family_name: pick.("familyName"),
+      public_name: pick.("preferredPublicName"),
+      affiliation: pick.("affiliation"),
+      biography: pick.("biography"),
+      interests: user_interests_text(user.user_id)
+    }
+  end
+
+  @doc "Menyimpan identitas (nama). `{:ok, :saved}` atau `{:error, %{kolom => pesan}}`."
+  def update_profile_identity(%User{} = user, attrs) do
+    given = attr(attrs, "given_name")
+
+    if given == "" do
+      {:error, %{given_name: "Enter your given name."}}
+    else
+      save_user_settings(user.user_id, %{
+        "givenName" => given,
+        "familyName" => attr(attrs, "family_name"),
+        "preferredPublicName" => attr(attrs, "public_name")
+      })
+
+      {:ok, :saved}
+    end
+  end
+
+  @doc "Menyimpan kontak: afiliasi, telepon, alamat surat, dan negara (wajib)."
+  def update_profile_contact(%User{} = user, attrs) do
+    country = attr(attrs, "country")
+
+    if not SimpleJournalSystem.Accounts.Countries.valid?(country) do
+      {:error, %{country: "Select a country."}}
+    else
+      Repo.update_all(
+        from(u in User, where: u.user_id == ^user.user_id),
+        set: [
+          phone: blank_to_nil(attr(attrs, "phone")),
+          mailing_address: blank_to_nil(attr(attrs, "mailing_address")),
+          country: country
+        ]
+      )
+
+      save_user_settings(user.user_id, %{"affiliation" => attr(attrs, "affiliation")})
+      {:ok, :saved}
+    end
+  end
+
+  @doc "Menyimpan profil publik: bio dan alamat situs pribadi (harus http/https)."
+  def update_profile_public(%User{} = user, attrs) do
+    url = attr(attrs, "url")
+
+    if url != "" and not Regex.match?(~r{^https?://\S+$}, url) do
+      {:error, %{url: "Enter a valid URL starting with http:// or https://."}}
+    else
+      Repo.update_all(from(u in User, where: u.user_id == ^user.user_id),
+        set: [url: blank_to_nil(url)]
+      )
+
+      save_user_settings(user.user_id, %{"biography" => attr(attrs, "biography")})
+      {:ok, :saved}
+    end
+  end
+
+  @doc """
+  Pilihan role yang boleh didaftari sendiri (Reader/Reviewer), dengan penanda
+  `held?` untuk yang sudah dimiliki user: `[%{path, name, groups: [%{id, label, held?}]}]`.
+  """
+  def profile_role_options(%User{} = user) do
+    held =
+      MapSet.new(
+        Repo.all(
+          from uug in "user_user_groups",
+            where: uug.user_id == ^user.user_id,
+            select: uug.user_group_id
+        )
+      )
+
+    Enum.map(self_registration_options(), fn journal ->
+      %{
+        journal
+        | groups: Enum.map(journal.groups, &Map.put(&1, :held?, MapSet.member?(held, &1.id)))
+      }
+    end)
+  end
+
+  @doc """
+  Menyimpan role Reader/Reviewer yang dicentang dan minat reviewer. Hanya grup yang
+  boleh didaftari sendiri yang disentuh; role lain (Manager, dan seterusnya) tidak berubah.
+  """
+  def update_profile_roles(%User{} = user, selected_ids, interests) do
+    allowed = self_registration_options() |> Enum.flat_map(& &1.groups) |> Enum.map(& &1.id)
+    selected = selected_ids |> Enum.filter(&(&1 in allowed)) |> Enum.uniq()
+
+    Repo.transaction(fn ->
+      held =
+        Repo.all(
+          from uug in "user_user_groups",
+            where: uug.user_id == ^user.user_id and uug.user_group_id in ^allowed,
+            select: uug.user_group_id
+        )
+
+      remove = held -- selected
+      add = selected -- held
+
+      if remove != [] do
+        Repo.delete_all(
+          from uug in "user_user_groups",
+            where: uug.user_id == ^user.user_id and uug.user_group_id in ^remove
+        )
+      end
+
+      now = NaiveDateTime.utc_now() |> NaiveDateTime.truncate(:second)
+
+      rows = Enum.map(add, &%{user_group_id: &1, user_id: user.user_id, date_start: now})
+      if rows != [], do: Repo.insert_all("user_user_groups", rows)
+
+      Repo.delete_all(from ui in "user_interests", where: ui.user_id == ^user.user_id)
+      save_interests(user, interests)
+    end)
+
+    {:ok, :saved}
+  end
+
+  # Minat reviewer user sebagai teks dipisah koma.
+  defp user_interests_text(user_id) do
+    Repo.all(
+      from ui in "user_interests",
+        join: s in "controlled_vocab_entry_settings",
+        on: s.controlled_vocab_entry_id == ui.controlled_vocab_entry_id,
+        where: ui.user_id == ^user_id and s.setting_name == "name",
+        order_by: [asc: s.controlled_vocab_entry_id],
+        select: s.setting_value
+    )
+    |> Enum.join(", ")
+  end
+
+  # Mengganti nilai pengaturan user di bahasa UI (en) dan bahasa utama situs.
+  # Nilai kosong menghapus pengaturan tersebut.
+  defp save_user_settings(user_id, values) do
+    locales = Enum.uniq(["en", site_primary_locale()])
+    names = Map.keys(values)
+
+    Repo.delete_all(
+      from s in "user_settings",
+        where: s.user_id == ^user_id and s.setting_name in ^names and s.locale in ^locales
+    )
+
+    rows =
+      for {name, value} <- values, value != "", locale <- locales do
+        %{user_id: user_id, locale: locale, setting_name: name, setting_value: value}
+      end
+
+    if rows != [], do: Repo.insert_all("user_settings", rows)
+    :ok
+  end
+
+  defp attr(attrs, key), do: attrs |> Map.get(key, "") |> to_string() |> String.trim()
+
+  defp blank_to_nil(""), do: nil
+  defp blank_to_nil(value), do: value
 
   ## Password updates
   def change_user_password(user, attrs, opts) do
