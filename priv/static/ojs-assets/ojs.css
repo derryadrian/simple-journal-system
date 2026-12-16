@@ -23303,3 +23303,9 @@ a.apd-btn-cancel { justify-content: center; }
 a.im-btn-action { text-decoration: none; }
 
 .ci-cover-preview { display: block; max-width: 160px; max-height: 200px; margin-bottom: 10px; border: 1px solid #ddd; }
+
+/* Header dashboard gaya anjay: judul jurnal di kiri, ikon di kanan; menu masuk ke dropdown avatar */
+.dashboard-header-right { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+.header-notification { position: relative; }
+.user-dropdown-menu .dashboard-nav { display: block; flex: none; margin: 0; padding: 0 0 4px; border-bottom: 1px solid #e5e5e5; }
+.user-dropdown-menu .dashboard-nav a { display: block; opacity: 1; font-size: inherit; }

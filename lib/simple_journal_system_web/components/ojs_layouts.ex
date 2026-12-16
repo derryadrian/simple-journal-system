@@ -37,6 +37,21 @@ defmodule SimpleJournalSystemWeb.OjsLayouts do
     |> Enum.filter(& &1)
   end
 
+  @doc """
+  Angka di ikon lonceng header: naskah yang butuh perhatian editor (belum punya editor
+  atau semua review sudah masuk). 0 untuk user yang bukan editor.
+  """
+  def attention_count(user, journal) do
+    roles = EditorDashboard.roles(user.user_id, journal.journal_id)
+
+    if EditorDashboard.editorial?(roles) do
+      counts = EditorDashboard.counts(user.user_id, journal.journal_id, roles)
+      Map.get(counts, "needs-editor", 0) + Map.get(counts, "reviews-submitted", 0)
+    else
+      0
+    end
+  end
+
   @doc "Halaman dashboard utama user di jurnal ini."
   def dashboard_home(user, journal) do
     case dashboard_links(user, journal) do
