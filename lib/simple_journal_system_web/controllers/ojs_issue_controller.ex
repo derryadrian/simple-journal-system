@@ -23,8 +23,16 @@ defmodule SimpleJournalSystemWeb.OjsIssueController do
       future: future,
       back: back,
       view: view,
+      edit_id: parse_id(params["edit"]),
       shown: if(view == "future", do: future, else: back)
     )
+  end
+
+  defp parse_id(value) do
+    case Integer.parse(to_string(value || "")) do
+      {id, ""} -> id
+      _ -> nil
+    end
   end
 
   def create(conn, params) do

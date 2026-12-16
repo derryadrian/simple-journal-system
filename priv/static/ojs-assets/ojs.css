@@ -23259,3 +23259,13 @@ body.ojs-ss-body {
   font-size: 12px;
   line-height: 1.4;
 }
+
+/* Workflow: teks panjang tidak boleh melebarkan halaman */
+.editor-main-content .wf-card,
+.editor-main-content .wf-comment,
+.editor-main-content .wf-richtext,
+.editor-main-content .wf-panel { overflow-wrap: anywhere; min-width: 0; }
+.wf-richtext { white-space: pre-line; }
+.editor-main-content { min-width: 0; }
+.submissions-table th { white-space: nowrap; }
+.wf-stage-pill .stage-dot { display: inline-block; }
