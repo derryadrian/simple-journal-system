@@ -23,37 +23,50 @@ defmodule SimpleJournalSystemWeb.OjsIssueController do
       future: future,
       back: back,
       view: view,
-      edit_id: parse_id(params["edit"]),
       shown: if(view == "future", do: future, else: back)
     )
   end
 
-  defp parse_id(value) do
-    case Integer.parse(to_string(value || "")) do
-      {id, ""} -> id
-      _ -> nil
-    end
-  end
-
   def create(conn, params) do
-    case Issues.create(conn.assigns.ojs_journal, Map.get(params, "issue", %{})) do
-      {:ok, _issue} ->
-        conn |> put_flash(:info, "Issue created.") |> redirect(to: back(conn))
+    issue_params = Map.get(params, "issue", %{})
 
-      {:error, :empty} ->
-        conn
-        |> put_flash(:error, "Enter at least a volume, number, year, or title.")
-        |> redirect(to: back(conn))
-
-      {:error, reason} when reason in [:invalid_volume, :invalid_year] ->
-        conn
-        |> put_flash(:error, "Volume and year must be whole numbers.")
-        |> redirect(to: back(conn))
-
-      {:error, _} ->
-        conn |> put_flash(:error, "Could not create the issue.") |> redirect(to: back(conn))
+    with :ok <- check_cover(issue_params),
+         {:ok, issue} <- Issues.create(conn.assigns.ojs_journal, issue_params),
+         :ok <- save_cover(issue, issue_params) do
+      conn |> put_flash(:info, "Issue created.") |> redirect(to: back(conn))
+    else
+      {:error, reason} ->
+        conn |> put_flash(:error, error_message(reason)) |> redirect(to: back(conn))
     end
   end
+
+  # Gambar sampul dari form (opsional): diperiksa sebelum issue disimpan.
+  defp check_cover(%{"cover" => %Plug.Upload{path: path, filename: name}}),
+    do: SimpleJournalSystem.Submissions.FileStorage.check_cover(path, name)
+
+  defp check_cover(_params), do: :ok
+
+  defp save_cover(issue, %{"cover" => %Plug.Upload{path: path, filename: name}}) do
+    case Issues.attach_cover(issue, path, name) do
+      {:ok, _path} -> :ok
+      error -> error
+    end
+  end
+
+  defp save_cover(_issue, _params), do: :ok
+
+  defp error_message(:empty), do: "Enter at least a volume, number, year, or title."
+  defp error_message(:invalid_volume), do: "Volume and year must be whole numbers."
+  defp error_message(:invalid_year), do: "Volume and year must be whole numbers."
+  defp error_message(:invalid_date), do: "Enter a valid publication date."
+
+  defp error_message(:invalid_url_path),
+    do: "The URL path may only contain letters, numbers, hyphens, and underscores."
+
+  defp error_message(:cover_type), do: "The cover image must be a PNG, JPG, GIF, or WEBP file."
+  defp error_message(:cover_size), do: "The cover image must be 2MB or smaller."
+  defp error_message(:url_path_taken), do: "That URL path is already used by another issue."
+  defp error_message(_), do: "Could not save the issue."
 
   def publish(conn, %{"issue_id" => issue_id}) do
     with {id, ""} <- Integer.parse(issue_id),
@@ -66,6 +79,23 @@ defmodule SimpleJournalSystemWeb.OjsIssueController do
 
       _ ->
         conn |> put_resp_content_type("text/plain") |> send_resp(404, "Not Found")
+    end
+  end
+
+  # Gambar sampul issue (untuk pratinjau di panel Issue Management).
+  def cover(conn, %{"issue_id" => issue_id}) do
+    with {id, ""} <- Integer.parse(issue_id),
+         %{} <- Issues.get(conn.assigns.ojs_journal.journal_id, id),
+         path when is_binary(path) <- Issues.cover_path(id),
+         {:ok, absolute} <- SimpleJournalSystem.Submissions.FileStorage.absolute_path(path) do
+      conn
+      |> put_resp_content_type(
+        SimpleJournalSystem.Submissions.FileStorage.cover_content_type(path),
+        nil
+      )
+      |> send_file(200, absolute)
+    else
+      _ -> conn |> put_resp_content_type("text/plain") |> send_resp(404, "Not Found")
     end
   end
 
@@ -90,18 +120,16 @@ defmodule SimpleJournalSystemWeb.OjsIssueController do
 
     with {id, ""} <- Integer.parse(issue_id),
          %{} = issue <- Issues.get(journal.journal_id, id) do
-      case Issues.update(journal, issue, Map.get(params, "issue", %{})) do
-        {:ok, _} ->
-          conn |> put_flash(:info, "Issue updated.") |> redirect(to: back_to(conn, issue))
+      issue_params = Map.get(params, "issue", %{})
 
-        {:error, :empty} ->
+      with :ok <- check_cover(issue_params),
+           {:ok, _} <- Issues.update(journal, issue, issue_params),
+           :ok <- save_cover(issue, issue_params) do
+        conn |> put_flash(:info, "Issue updated.") |> redirect(to: back_to(conn, issue))
+      else
+        {:error, reason} ->
           conn
-          |> put_flash(:error, "Enter at least a volume, number, year, or title.")
-          |> redirect(to: back_to(conn, issue))
-
-        {:error, _} ->
-          conn
-          |> put_flash(:error, "Volume and year must be whole numbers.")
+          |> put_flash(:error, error_message(reason))
           |> redirect(to: back_to(conn, issue))
       end
     else

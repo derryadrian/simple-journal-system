@@ -23269,3 +23269,37 @@ body.ojs-ss-body {
 .editor-main-content { min-width: 0; }
 .submissions-table th { white-space: nowrap; }
 .wf-stage-pill .stage-dot { display: inline-block; }
+
+/* Halaman Issues tanpa JavaScript: panel dari kanan (:target), caret (checkbox), tab (radio) */
+.apd-overlay:target {
+  background: rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
+}
+.apd-overlay:target .apd-panel { transform: translateX(0); }
+a.apd-back, a.apd-btn-cancel, a.apd-btn-ok { text-decoration: none; display: inline-flex; align-items: center; }
+a.apd-btn-cancel { justify-content: center; }
+.manage-issue-check { position: absolute; opacity: 0; pointer-events: none; }
+.manage-issue-toggle { cursor: pointer; }
+.manage-issue-check:checked + .manage-issue-toggle .manage-issue-caret { transform: rotate(0deg); }
+.manage-issue-check:checked ~ .manage-issue-menu { display: flex; }
+.manage-issue-menu-item.is-danger { color: #d00032; }
+.im-tabset { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.im-radio { position: absolute; opacity: 0; pointer-events: none; }
+.im-tabset .im-tab { cursor: pointer; }
+.im-tabset .im-tab-panel { display: none; }
+.im-radio[value="toc"]:checked ~ .im-tabs-bar .im-tab[data-t="toc"],
+.im-radio[value="data"]:checked ~ .im-tabs-bar .im-tab[data-t="data"],
+.im-radio[value="galleys"]:checked ~ .im-tabs-bar .im-tab[data-t="galleys"] {
+  color: #006798;
+  border-bottom-color: #006798;
+}
+.im-radio[value="toc"]:checked ~ .im-body .im-tab-panel[data-t="toc"],
+.im-radio[value="data"]:checked ~ .im-body .im-tab-panel[data-t="data"],
+.im-radio[value="galleys"]:checked ~ .im-body .im-tab-panel[data-t="galleys"] { display: flex; }
+.im-article-accordion > summary { list-style: none; }
+.im-article-accordion > summary::-webkit-details-marker { display: none; }
+.im-article-accordion[open] .im-accordion-caret { transform: rotate(0deg); }
+.im-form-actions { display: flex; justify-content: flex-end; padding-top: 12px; }
+a.im-btn-action { text-decoration: none; }
+
+.ci-cover-preview { display: block; max-width: 160px; max-height: 200px; margin-bottom: 10px; border: 1px solid #ddd; }

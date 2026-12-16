@@ -153,7 +153,7 @@ defmodule SimpleJournalSystemWeb.OjsPublishingTest do
       path = "/#{j.path}/dashboard/issues"
 
       html = conn |> log_in_user(m) |> get(path) |> html_response(200)
-      assert html =~ "Vol. 1 No. 2 (2026)"
+      assert html =~ "Vol. 1, No. 2 (2026)"
       assert html =~ "Publish Issue"
 
       assert conn |> log_in_user(au) |> get(path) |> response(403)
@@ -165,11 +165,11 @@ defmodule SimpleJournalSystemWeb.OjsPublishingTest do
 
       future = conn |> get("/#{j.path}/dashboard/issues") |> html_response(200)
       assert future =~ "Future Issues"
-      assert future =~ "Vol. 1 No. 2 (2026)"
+      assert future =~ "Vol. 1, No. 2 (2026)"
 
       back = conn |> get("/#{j.path}/dashboard/issues?view=back-issues") |> html_response(200)
       assert back =~ "No back issues have been published yet."
-      refute back =~ "Vol. 1 No. 2 (2026)"
+      refute back =~ "Vol. 1, No. 2 (2026)"
     end
 
     test "manager membuat dan menerbitkan issue lewat halaman", %{
@@ -264,6 +264,119 @@ defmodule SimpleJournalSystemWeb.OjsPublishingTest do
       c = post(conn, "/#{j.path}/dashboard/issues/#{published.issue_id}/delete")
       assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "Unpublish the issue"
       assert Issues.get(j.journal_id, published.issue_id)
+    end
+
+    test "create dan update menyimpan tanggal, URL path, deskripsi, dan kotak tampil", %{
+      journal: j
+    } do
+      {:ok, issue} =
+        Issues.create(j, %{
+          "volume" => "2",
+          "title" => "Khusus",
+          "date_published" => "2030-05-01",
+          "url_path" => "vol-2",
+          "description" => "Deskripsi issue",
+          "advanced" => "1",
+          "show_volume" => "true"
+        })
+
+      assert issue.url_path == "vol-2"
+      assert issue.date_published == ~N[2030-05-01 00:00:00]
+      assert issue.show_volume == 1
+      assert issue.show_title == 0
+
+      [%{description: desc, label: label}] = Issues.list(j.journal_id)
+      assert desc == "Deskripsi issue"
+      assert label == "Vol. 2"
+
+      assert {:error, :url_path_taken} =
+               Issues.create(j, %{"volume" => "3", "url_path" => "vol-2"})
+
+      assert {:error, :invalid_url_path} =
+               Issues.create(j, %{"volume" => "3", "url_path" => "a b"})
+
+      assert {:error, :invalid_date} =
+               Issues.create(j, %{"volume" => "3", "date_published" => "x"})
+
+      assert {:ok, _} =
+               Issues.update(j, issue, %{
+                 "volume" => "2",
+                 "url_path" => "vol-2",
+                 "date_published" => "2030-05-01"
+               })
+
+      {:ok, published} = Issues.publish(issue)
+      assert published.date_published == ~N[2030-05-01 00:00:00]
+    end
+
+    test "halaman issue memuat panel Create Issue dan Issue Management", %{
+      conn: conn,
+      journal: j,
+      manager: m
+    } do
+      issue = issue!(j)
+      html = conn |> log_in_user(m) |> get("/#{j.path}/dashboard/issues") |> html_response(200)
+
+      assert html =~ ~s(id="create-issue-overlay")
+      assert html =~ ~s(id="issue-management-overlay-#{issue.issue_id}")
+      assert html =~ ~s(id="publish-issue-overlay-#{issue.issue_id}")
+      assert html =~ ~s(id="delete-issue-overlay-#{issue.issue_id}")
+      assert html =~ "Table of Contents"
+      assert html =~ "Issue Galleys"
+    end
+
+    test "sampul: unggah, tampil di panel, dan validasi tipe", %{
+      conn: conn,
+      journal: j,
+      manager: m,
+      tmp_dir: tmp_dir
+    } do
+      png = Path.join(tmp_dir, "cover.png")
+      File.write!(png, <<0x89, "PNG\r\n", 0x1A, "\n", 0, 0, 0, 0>>)
+      txt = Path.join(tmp_dir, "cover.txt")
+      File.write!(txt, "bukan gambar")
+      conn = log_in_user(conn, m)
+
+      c =
+        post(conn, "/#{j.path}/dashboard/issues", %{
+          "issue" => %{
+            "volume" => "9",
+            "description" => "<p>Halo <b>dunia</b></p><script>alert(1)</script>",
+            "cover" => %Plug.Upload{path: txt, filename: "cover.txt", content_type: "text/plain"}
+          }
+        })
+
+      assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "cover image"
+      assert Issues.list(j.journal_id) == []
+
+      c =
+        post(conn, "/#{j.path}/dashboard/issues", %{
+          "issue" => %{
+            "volume" => "9",
+            "description" => "<p>Halo <b>dunia</b></p><script>alert(1)</script>",
+            "cover" => %Plug.Upload{path: png, filename: "cover.png", content_type: "image/png"}
+          }
+        })
+
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "Issue created"
+      [%{issue: issue, description: desc, cover: cover}] = Issues.list(j.journal_id)
+      assert cover =~ "issues/#{issue.issue_id}/cover-"
+      assert desc =~ "<b>dunia</b>"
+      refute desc =~ "<script"
+
+      c = get(conn, "/#{j.path}/dashboard/issues/#{issue.issue_id}/cover")
+      assert response(c, 200)
+      assert hd(get_resp_header(c, "content-type")) =~ "image/png"
+
+      html = conn |> get("/#{j.path}/dashboard/issues") |> html_response(200)
+      assert html =~ "Cover Image"
+      assert html =~ "/dashboard/issues/#{issue.issue_id}/cover"
+    end
+
+    test "deskripsi kosong dari editor (hanya tag) disimpan sebagai kosong", %{journal: j} do
+      {:ok, issue} = Issues.create(j, %{"volume" => "1", "description" => "<br>"})
+      assert Issues.list(j.journal_id) |> hd() |> Map.get(:description) == nil
+      assert issue.volume == 1
     end
 
     test "daftar menampilkan jumlah artikel", %{conn: conn, journal: j, manager: m} do

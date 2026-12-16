@@ -99,7 +99,84 @@ function scheduleFlashDismissal() {
   }
 }
 
+// Editor teks sederhana (toolbar B/I/U, daftar, tautan) untuk isian bertanda
+// `.enr-richtext[data-target]`. Isinya disalin ke input tersembunyi saat form dikirim.
+function handleToolbarClick(event) {
+  const button = event.target.closest(".enr-toolbar-btn[data-cmd]")
+  if (!button) return false
+
+  event.preventDefault()
+  const wrapper = button.closest(".enr-richtext-wrapper")
+  const editor = wrapper && wrapper.querySelector(".enr-richtext")
+  if (!editor) return true
+
+  editor.focus()
+  const command = button.getAttribute("data-cmd")
+
+  if (command === "createLink") {
+    const url = window.prompt("Link URL (https://...)")
+    if (url) document.execCommand("createLink", false, url)
+  } else {
+    document.execCommand(command, false, null)
+  }
+
+  return true
+}
+
+function syncRichText(event) {
+  event.target.querySelectorAll(".enr-richtext[data-target]").forEach((editor) => {
+    const input = document.getElementById(editor.getAttribute("data-target"))
+    if (input) input.value = editor.innerHTML
+  })
+}
+
+// Kotak unggah gambar: tombol "Upload File", klik area, dan seret-lepas.
+function showPickedFile(input) {
+  const label = document.querySelector(`[data-file-name="${input.id}"]`)
+  if (label) label.textContent = input.files && input.files[0] ? input.files[0].name : ""
+}
+
+function handleFilePick(event) {
+  const trigger = event.target.closest("[data-file-pick], .ojs-dropzone[data-file-input]")
+  if (!trigger) return false
+
+  const id = trigger.getAttribute("data-file-pick") || trigger.getAttribute("data-file-input")
+  const input = document.getElementById(id)
+  if (!input) return false
+
+  event.preventDefault()
+  input.click()
+  return true
+}
+
+function handleDrop(event) {
+  const zone = event.target.closest(".ojs-dropzone[data-file-input]")
+  if (!zone) return
+
+  event.preventDefault()
+  if (event.type !== "drop") return
+
+  const input = document.getElementById(zone.getAttribute("data-file-input"))
+  if (input && event.dataTransfer && event.dataTransfer.files.length > 0) {
+    input.files = event.dataTransfer.files
+    showPickedFile(input)
+  }
+}
+
 export function initOjsUi() {
+  document.addEventListener("click", (event) => {
+    if (handleToolbarClick(event)) return
+    handleFilePick(event)
+  })
+  document.addEventListener("submit", syncRichText, true)
+  document.addEventListener("dragover", handleDrop)
+  document.addEventListener("drop", handleDrop)
+  document.addEventListener("change", (event) => {
+    if (event.target.matches("input[type=file][id^='issue-cover-input-']")) {
+      showPickedFile(event.target)
+    }
+  })
+
   document.addEventListener("click", handleClick)
   scheduleFlashDismissal()
 }

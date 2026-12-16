@@ -16,6 +16,7 @@ defmodule SimpleJournalSystem.Issues do
   alias SimpleJournalSystem.Repo
   alias SimpleJournalSystem.Submissions.Publication
   alias SimpleJournalSystem.Submissions.Publishing
+  alias SimpleJournalSystem.Submissions.FileStorage
   alias SimpleJournalSystem.Submissions.Submission
 
   @doc "Semua issue jurnal ini: belum terbit dulu, lalu yang terbit (terbaru di atas)."
@@ -30,6 +31,9 @@ defmodule SimpleJournalSystem.Issues do
     ids = Enum.map(issues, & &1.issue_id)
     titles = titles(ids)
     counts = article_counts(ids)
+    articles = articles_by_issue(ids)
+    descriptions = descriptions(ids)
+    covers = covers(ids)
 
     Enum.map(
       issues,
@@ -37,6 +41,9 @@ defmodule SimpleJournalSystem.Issues do
         issue: &1,
         title: Map.get(titles, &1.issue_id),
         articles: Map.get(counts, &1.issue_id, 0),
+        article_list: Map.get(articles, &1.issue_id, []),
+        description: Map.get(descriptions, &1.issue_id),
+        cover: Map.get(covers, &1.issue_id),
         label: label(&1, Map.get(titles, &1.issue_id))
       }
     )
@@ -60,14 +67,78 @@ defmodule SimpleJournalSystem.Issues do
   end
 
   @doc """
-  Membuat issue. `attrs` memakai kunci string: "volume", "number", "year", "title".
+  Membuat issue. `attrs` memakai kunci string: "volume", "number", "year", "title",
+  "date_published" (YYYY-MM-DD), "url_path", "description", dan kotak tampil
+  "show_volume"/"show_number"/"show_year"/"show_title" (dipakai bila `"advanced"` = "1").
   Minimal salah satu dari volume, number, year, atau title wajib diisi.
   """
   def create(%Journal{} = journal, attrs) do
+    with {:ok, data} <- normalize(attrs, journal.journal_id, nil) do
+      Repo.transaction(fn ->
+        issue =
+          Repo.insert!(
+            Issue.changeset(
+              %Issue{},
+              Map.merge(data.columns, %{
+                journal_id: journal.journal_id,
+                published: 0,
+                access_status: 1,
+                last_modified: now()
+              })
+            )
+          )
+
+        save_settings(journal, issue, data)
+        issue
+      end)
+    end
+  end
+
+  @doc """
+  Mengubah issue (isian sama dengan `create/2`).
+  """
+  def update(%Journal{} = journal, %Issue{} = issue, attrs) do
+    with {:ok, data} <- normalize(attrs, journal.journal_id, issue.issue_id) do
+      Repo.transaction(fn ->
+        updated =
+          issue
+          |> Ecto.Changeset.change(Map.put(data.columns, :last_modified, now()))
+          |> Repo.update!()
+
+        Repo.delete_all(
+          from s in "issue_settings",
+            where: s.issue_id == ^issue.issue_id and s.setting_name in ["title", "description"]
+        )
+
+        save_settings(journal, issue, data)
+        updated
+      end)
+    end
+  end
+
+  defp save_settings(journal, issue, data) do
+    rows =
+      for {name, value} <- [{"title", data.title}, {"description", data.description}],
+          value != nil do
+        %{
+          issue_id: issue.issue_id,
+          locale: journal.primary_locale || "",
+          setting_name: name,
+          setting_value: value
+        }
+      end
+
+    if rows != [], do: Repo.insert_all("issue_settings", rows)
+  end
+
+  # Memeriksa dan merapikan isian form issue.
+  defp normalize(attrs, journal_id, issue_id) do
     volume = parse_int(attrs["volume"])
     year = parse_int(attrs["year"])
     number = blank_to_nil(attrs["number"])
     title = blank_to_nil(attrs["title"])
+    url_path = blank_to_nil(attrs["url_path"])
+    date = parse_date(attrs["date_published"])
 
     cond do
       Enum.all?([volume, year, number, title], &is_nil/1) and attrs["volume"] in [nil, ""] and
@@ -80,40 +151,62 @@ defmodule SimpleJournalSystem.Issues do
       attrs["year"] not in [nil, ""] and is_nil(year) ->
         {:error, :invalid_year}
 
-      true ->
-        Repo.transaction(fn ->
-          issue =
-            Repo.insert!(
-              Issue.changeset(%Issue{}, %{
-                journal_id: journal.journal_id,
-                volume: volume,
-                number: number,
-                year: year,
-                published: 0,
-                access_status: 1,
-                show_volume: flag(volume),
-                show_number: flag(number),
-                show_year: flag(year),
-                show_title: flag(title),
-                last_modified: now()
-              })
-            )
+      attrs["date_published"] not in [nil, ""] and is_nil(date) ->
+        {:error, :invalid_date}
 
-          if title do
-            Repo.insert_all("issue_settings", [
-              %{
-                issue_id: issue.issue_id,
-                locale: journal.primary_locale || "",
-                setting_name: "title",
-                setting_value: title
-              }
-            ])
+      url_path && not Regex.match?(~r/^[A-Za-z0-9_-]+$/, url_path) ->
+        {:error, :invalid_url_path}
+
+      url_path && url_path_taken?(journal_id, url_path, issue_id) ->
+        {:error, :url_path_taken}
+
+      true ->
+        {show_volume, show_number, show_year, show_title} =
+          if attrs["advanced"] == "1" do
+            {checked(attrs["show_volume"]), checked(attrs["show_number"]),
+             checked(attrs["show_year"]), checked(attrs["show_title"])}
+          else
+            {flag(volume), flag(number), flag(year), flag(title)}
           end
 
-          issue
-        end)
+        {:ok,
+         %{
+           title: title,
+           description: attrs["description"] |> sanitize_html() |> blank_to_nil(),
+           columns: %{
+             volume: volume,
+             number: number,
+             year: year,
+             url_path: url_path,
+             date_published: date,
+             show_volume: show_volume,
+             show_number: show_number,
+             show_year: show_year,
+             show_title: show_title
+           }
+         }}
     end
   end
+
+  defp url_path_taken?(journal_id, url_path, issue_id) do
+    Repo.exists?(
+      from i in Issue,
+        where:
+          i.journal_id == ^journal_id and i.url_path == ^url_path and
+            i.issue_id != ^(issue_id || -1)
+    )
+  end
+
+  defp parse_date(value) when value in [nil, ""], do: nil
+
+  defp parse_date(value) do
+    case Date.from_iso8601(to_string(value)) do
+      {:ok, date} -> NaiveDateTime.new!(date, ~T[00:00:00])
+      _ -> nil
+    end
+  end
+
+  defp checked(value), do: if(value in ["true", "on", "1"], do: 1, else: 0)
 
   @doc """
   Menerbitkan issue. Artikel yang dijadwalkan (status 5) di issue ini ikut terbit.
@@ -128,7 +221,11 @@ defmodule SimpleJournalSystem.Issues do
       else
         published =
           fresh
-          |> Ecto.Changeset.change(published: 1, date_published: now(), last_modified: now())
+          |> Ecto.Changeset.change(
+            published: 1,
+            date_published: fresh.date_published || now(),
+            last_modified: now()
+          )
           |> Repo.update!()
 
         scheduled =
@@ -144,63 +241,6 @@ defmodule SimpleJournalSystem.Issues do
   end
 
   @doc """
-  Mengubah volume, nomor, tahun, dan judul issue. Aturan isi sama dengan `create/2`.
-  """
-  def update(%Journal{} = journal, %Issue{} = issue, attrs) do
-    volume = parse_int(attrs["volume"])
-    year = parse_int(attrs["year"])
-    number = blank_to_nil(attrs["number"])
-    title = blank_to_nil(attrs["title"])
-
-    cond do
-      Enum.all?([volume, year, number, title], &is_nil/1) and attrs["volume"] in [nil, ""] and
-          attrs["year"] in [nil, ""] ->
-        {:error, :empty}
-
-      attrs["volume"] not in [nil, ""] and is_nil(volume) ->
-        {:error, :invalid_volume}
-
-      attrs["year"] not in [nil, ""] and is_nil(year) ->
-        {:error, :invalid_year}
-
-      true ->
-        Repo.transaction(fn ->
-          updated =
-            issue
-            |> Ecto.Changeset.change(
-              volume: volume,
-              number: number,
-              year: year,
-              show_volume: flag(volume),
-              show_number: flag(number),
-              show_year: flag(year),
-              show_title: flag(title),
-              last_modified: now()
-            )
-            |> Repo.update!()
-
-          Repo.delete_all(
-            from s in "issue_settings",
-              where: s.issue_id == ^issue.issue_id and s.setting_name == "title"
-          )
-
-          if title do
-            Repo.insert_all("issue_settings", [
-              %{
-                issue_id: issue.issue_id,
-                locale: journal.primary_locale || "",
-                setting_name: "title",
-                setting_value: title
-              }
-            ])
-          end
-
-          updated
-        end)
-    end
-  end
-
-  @doc """
   Membatalkan terbit issue. Artikel yang sudah terbit di issue ini kembali
   berstatus Scheduled. `{:ok, issue}` atau `{:error, :not_published}`.
   """
@@ -213,7 +253,7 @@ defmodule SimpleJournalSystem.Issues do
       else
         unpublished =
           fresh
-          |> Ecto.Changeset.change(published: 0, date_published: nil, last_modified: now())
+          |> Ecto.Changeset.change(published: 0, last_modified: now())
           |> Repo.update!()
 
         set_status(unpublished.issue_id, 3, 5)
@@ -240,10 +280,42 @@ defmodule SimpleJournalSystem.Issues do
           set: [issue_id: nil]
         )
 
+        cover = cover_path(fresh.issue_id)
         Repo.delete_all(from s in "issue_settings", where: s.issue_id == ^fresh.issue_id)
         Repo.delete!(fresh)
+        if cover, do: FileStorage.delete(cover)
+        fresh
       end
     end)
+  end
+
+  @doc "Artikel per issue: `%{issue_id => [%{submission_id, title}]}` (untuk daftar isi)."
+  def articles_by_issue([]), do: %{}
+
+  def articles_by_issue(issue_ids) do
+    pubs =
+      Repo.all(
+        from p in Publication,
+          where: p.issue_id in ^issue_ids,
+          order_by: [asc: p.seq, asc: p.publication_id],
+          select: {p.issue_id, p.publication_id, p.submission_id}
+      )
+
+    titles =
+      from(s in "publication_settings",
+        where: s.publication_id in ^Enum.map(pubs, &elem(&1, 1)) and s.setting_name == "title",
+        order_by: [asc: s.publication_setting_id],
+        select: {s.publication_id, s.setting_value}
+      )
+      |> Repo.all()
+      |> Enum.reject(fn {_id, v} -> v in [nil, ""] end)
+      |> Enum.reduce(%{}, fn {id, v}, acc -> Map.put_new(acc, id, v) end)
+
+    Enum.group_by(
+      pubs,
+      &elem(&1, 0),
+      &%{submission_id: elem(&1, 2), title: Map.get(titles, elem(&1, 1), "Untitled")}
+    )
   end
 
   @doc "Jumlah artikel per issue: `%{issue_id => jumlah}`."
@@ -296,6 +368,124 @@ defmodule SimpleJournalSystem.Issues do
       title -> title
       true -> "Issue #{issue.issue_id}"
     end
+  end
+
+  @doc """
+  Menyimpan gambar sampul issue (pengaturan `coverImage`); sampul lama dihapus dari disk.
+  `{:ok, path_relatif}` atau `{:error, :cover_type | :cover_size}`.
+  """
+  def attach_cover(%Issue{} = issue, temp_path, original_name) do
+    with {:ok, path} <- FileStorage.store_cover(temp_path, issue.issue_id, original_name) do
+      old = cover_path(issue.issue_id)
+
+      Repo.delete_all(
+        from s in "issue_settings",
+          where: s.issue_id == ^issue.issue_id and s.setting_name == "coverImage"
+      )
+
+      Repo.insert_all("issue_settings", [
+        %{issue_id: issue.issue_id, locale: "", setting_name: "coverImage", setting_value: path}
+      ])
+
+      if old, do: FileStorage.delete(old)
+      {:ok, path}
+    end
+  end
+
+  @doc "Path relatif sampul issue di folder unggahan, atau `nil`."
+  def cover_path(issue_id) do
+    Repo.one(
+      from s in "issue_settings",
+        where: s.issue_id == ^issue_id and s.setting_name == "coverImage",
+        select: s.setting_value,
+        limit: 1
+    )
+  end
+
+  # Deskripsi dari editor teks: hanya tag sederhana yang dipertahankan; tag lain
+  # dibuang dan teksnya di-escape.
+  @safe_tags ~w(b i u strong em ul ol li br p div)
+
+  @doc false
+  def sanitize_html(nil), do: nil
+
+  def sanitize_html(html) when is_binary(html) do
+    ~r/<[^>]*>/
+    |> Regex.split(html, include_captures: true)
+    |> Enum.map_join(fn
+      "<" <> _ = tag -> safe_tag(tag)
+      text -> text |> unescape() |> escape()
+    end)
+    |> blank_html_to_empty()
+  end
+
+  # Isi yang hanya berupa tag kosong (mis. `<br>` dari editor) dianggap kosong.
+  defp blank_html_to_empty(html) do
+    if String.trim(Regex.replace(~r/<[^>]*>/, html, "")) == "", do: "", else: html
+  end
+
+  defp safe_tag(tag) do
+    case Regex.run(~r{^<(/?)\s*([a-zA-Z0-9]+)([^>]*)>$}, tag) do
+      [_, slash, name, rest] ->
+        name = String.downcase(name)
+
+        cond do
+          name in @safe_tags -> "<#{slash}#{name}>"
+          name == "a" and slash == "/" -> "</a>"
+          name == "a" -> safe_link(rest)
+          true -> ""
+        end
+
+      _ ->
+        ""
+    end
+  end
+
+  defp safe_link(rest) do
+    case Regex.run(~r/href\s*=\s*"(https?:\/\/[^"\s<>]+)"/i, rest) do
+      [_, url] -> ~s(<a href="#{escape(unescape(url))}" rel="nofollow noopener">)
+      _ -> ""
+    end
+  end
+
+  defp unescape(text) do
+    text
+    |> String.replace("&nbsp;", " ")
+    |> String.replace("&lt;", "<")
+    |> String.replace("&gt;", ">")
+    |> String.replace("&quot;", "\"")
+    |> String.replace("&#39;", "'")
+    |> String.replace("&amp;", "&")
+  end
+
+  defp escape(text) do
+    text
+    |> String.replace("&", "&amp;")
+    |> String.replace("<", "&lt;")
+    |> String.replace(">", "&gt;")
+    |> String.replace("\"", "&quot;")
+  end
+
+  defp covers([]), do: %{}
+
+  defp covers(issue_ids) do
+    from(s in "issue_settings",
+      where: s.issue_id in ^issue_ids and s.setting_name == "coverImage",
+      select: {s.issue_id, s.setting_value}
+    )
+    |> Repo.all()
+    |> Map.new()
+  end
+
+  defp descriptions([]), do: %{}
+
+  defp descriptions(issue_ids) do
+    from(s in "issue_settings",
+      where: s.issue_id in ^issue_ids and s.setting_name == "description",
+      select: {s.issue_id, s.setting_value}
+    )
+    |> Repo.all()
+    |> Map.new()
   end
 
   @doc "Judul issue (`issue_settings`, setting `title`) untuk beberapa issue: `%{issue_id => judul}`."

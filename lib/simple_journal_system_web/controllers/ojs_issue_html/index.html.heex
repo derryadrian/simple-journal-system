@@ -8,7 +8,7 @@
     <div class="manage-issues-heading">
       <h1 class="manage-issues-title">Issues</h1>
       <p class="manage-issues-subtitle">
-        Create and publish the issues of {@ojs_journal_name}.
+        Create, edit and publish the issues of {@ojs_journal_name}.
       </p>
     </div>
   </header>
@@ -35,45 +35,40 @@
           do: "Unpublished issues that have not yet been made available to readers.",
           else: "All published issues of this journal."}
       </span>
+      <a
+        :if={@view == "future"}
+        href="#create-issue-overlay"
+        id="create-issue-link"
+        class="btn-ojs-primary manage-issues-create"
+      >
+        Create Issue
+      </a>
     </div>
 
-    <details :if={@view == "future"} id="issue-create" class="manage-issues-create-box">
-      <summary class="btn-ojs-primary manage-issues-create">Create Issue</summary>
-
-      <form
-        method="post"
-        action={"/#{@ojs_journal.path}/dashboard/issues"}
-        class="manage-issues-form"
-      >
-        <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
-        <div class="rp-field">
-          <label class="rp-label" for="issue_volume">Volume</label>
-          <input type="text" name="issue[volume]" id="issue_volume" class="review-input" />
-        </div>
-        <div class="rp-field">
-          <label class="rp-label" for="issue_number">Number</label>
-          <input type="text" name="issue[number]" id="issue_number" class="review-input" />
-        </div>
-        <div class="rp-field">
-          <label class="rp-label" for="issue_year">Year</label>
-          <input type="text" name="issue[year]" id="issue_year" class="review-input" />
-        </div>
-        <div class="rp-field">
-          <label class="rp-label" for="issue_title">Title</label>
-          <input type="text" name="issue[title]" id="issue_title" class="review-input" />
-        </div>
-        <button type="submit" class="btn-ojs-primary">Save</button>
-      </form>
-    </details>
-
     <div :if={@shown != []} class="manage-issues-list">
-      <div
-        :for={i <- @shown}
-        id={"issue-#{i.issue.issue_id}"}
-        class="manage-issue-item is-open"
-      >
+      <div :for={i <- @shown} id={"issue-#{i.issue.issue_id}"} class="manage-issue-item">
+        <input type="checkbox" id={"issue-toggle-#{i.issue.issue_id}"} class="manage-issue-check" />
+        <label
+          for={"issue-toggle-#{i.issue.issue_id}"}
+          class="manage-issue-toggle"
+          aria-label="Toggle actions"
+        >
+          <svg
+            class="manage-issue-caret"
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.5"
+          >
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </label>
+
         <div class="manage-issue-main">
-          <span class="settings-issue-label">{i.label}</span>
+          <span class="settings-issue-label">{volume_label(i.issue)}</span>
+          <span :if={i.title} class="manage-issue-title">{i.title}</span>
           <span class="manage-issue-count">
             {i.articles} article(s) · {if i.issue.published == 1,
               do: "Published " <> short_date(i.issue.date_published),
@@ -83,9 +78,9 @@
 
         <div class="manage-issue-menu">
           <a
-            href={"/#{@ojs_journal.path}/dashboard/issues?view=#{@view}&edit=#{i.issue.issue_id}#issue-#{i.issue.issue_id}"}
-            class="manage-issue-menu-item"
+            href={"#issue-management-overlay-#{i.issue.issue_id}"}
             id={"edit-link-#{i.issue.issue_id}"}
+            class="manage-issue-menu-item"
           >
             Edit
           </a>
@@ -95,14 +90,13 @@
           >
             Preview
           </a>
-          <form
+          <a
             :if={i.issue.published == 0}
-            method="post"
-            action={"/#{@ojs_journal.path}/dashboard/issues/#{i.issue.issue_id}/publish"}
+            href={"#publish-issue-overlay-#{i.issue.issue_id}"}
+            class="manage-issue-menu-item"
           >
-            <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
-            <button type="submit" class="manage-issue-menu-item">Publish Issue</button>
-          </form>
+            Publish Issue
+          </a>
           <form
             :if={i.issue.published == 1}
             method="post"
@@ -111,72 +105,13 @@
             <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
             <button type="submit" class="manage-issue-menu-item">Unpublish</button>
           </form>
-          <form
+          <a
             :if={i.issue.published == 0}
-            method="post"
-            action={"/#{@ojs_journal.path}/dashboard/issues/#{i.issue.issue_id}/delete"}
+            href={"#delete-issue-overlay-#{i.issue.issue_id}"}
+            class="manage-issue-menu-item is-danger"
           >
-            <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
-            <button type="submit" class="manage-issue-menu-item is-danger">Delete</button>
-          </form>
-        </div>
-
-        <div :if={@edit_id == i.issue.issue_id} class="manage-issue-menu">
-          <form
-            id={"issue-edit-#{i.issue.issue_id}"}
-            method="post"
-            action={"/#{@ojs_journal.path}/dashboard/issues/#{i.issue.issue_id}/update"}
-            class="manage-issues-form"
-          >
-            <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
-            <div class="rp-field">
-              <label class="rp-label" for="edit_volume">Volume</label>
-              <input
-                type="text"
-                name="issue[volume]"
-                id="edit_volume"
-                value={i.issue.volume}
-                class="review-input"
-              />
-            </div>
-            <div class="rp-field">
-              <label class="rp-label" for="edit_number">Number</label>
-              <input
-                type="text"
-                name="issue[number]"
-                id="edit_number"
-                value={i.issue.number}
-                class="review-input"
-              />
-            </div>
-            <div class="rp-field">
-              <label class="rp-label" for="edit_year">Year</label>
-              <input
-                type="text"
-                name="issue[year]"
-                id="edit_year"
-                value={i.issue.year}
-                class="review-input"
-              />
-            </div>
-            <div class="rp-field">
-              <label class="rp-label" for="edit_title">Title</label>
-              <input
-                type="text"
-                name="issue[title]"
-                id="edit_title"
-                value={i.title}
-                class="review-input"
-              />
-            </div>
-            <button type="submit" class="btn-ojs-primary">Save</button>
-            <a
-              href={"/#{@ojs_journal.path}/dashboard/issues?view=#{@view}"}
-              class="manage-issue-menu-item"
-            >
-              Cancel
-            </a>
-          </form>
+            Delete
+          </a>
         </div>
       </div>
     </div>
@@ -188,3 +123,259 @@
     </div>
   </div>
 </div>
+
+<%!-- Create Issue: panel dari kanan, dibuka lewat #create-issue-overlay (CSS :target) --%>
+<div id="create-issue-overlay" class="apd-overlay ci-overlay">
+  <div
+    class="apd-panel ci-panel"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="create-issue-title"
+  >
+    <div class="apd-header">
+      <a href="#issues-page" class="apd-back" aria-label="Back">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+      </a>
+      <h2 class="apd-title" id="create-issue-title">Create Issue</h2>
+      <span class="apd-title-spacer"></span>
+    </div>
+    <form
+      id="create-issue-form"
+      class="ci-form"
+      action={"/#{@ojs_journal.path}/dashboard/issues"}
+      method="post"
+      enctype="multipart/form-data"
+    >
+      <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+      <div class="apd-body ci-body">
+        <.issue_fields item={nil} uid="new" journal_path={@ojs_journal.path} />
+      </div>
+      <div class="apd-footer ci-footer">
+        <a href="#issues-page" class="apd-btn-cancel" id="btn-cancel-create-issue">Cancel</a>
+        <button type="submit" class="apd-btn-ok" id="btn-save-create-issue">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<%!-- Issue Management: Table of Contents, Issue Data, Issue Galleys --%>
+<div
+  :for={i <- @shown}
+  id={"issue-management-overlay-#{i.issue.issue_id}"}
+  class="apd-overlay im-overlay"
+>
+  <div class="apd-panel im-panel" role="dialog" aria-modal="true">
+    <div class="apd-header im-header">
+      <a href="#issues-page" class="apd-back" aria-label="Back">
+        <svg
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        >
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+      </a>
+      <h2 class="apd-title im-title">
+        Issue Management:({volume_label(i.issue)}{if i.title, do: ": " <> i.title})
+      </h2>
+      <span class="apd-title-spacer"></span>
+    </div>
+
+    <div class="im-tabset">
+      <input
+        type="radio"
+        class="im-radio"
+        name={"imtab-#{i.issue.issue_id}"}
+        value="toc"
+        id={"imtab-#{i.issue.issue_id}-toc"}
+        checked
+      />
+      <input
+        type="radio"
+        class="im-radio"
+        name={"imtab-#{i.issue.issue_id}"}
+        value="data"
+        id={"imtab-#{i.issue.issue_id}-data"}
+      />
+      <input
+        type="radio"
+        class="im-radio"
+        name={"imtab-#{i.issue.issue_id}"}
+        value="galleys"
+        id={"imtab-#{i.issue.issue_id}-galleys"}
+      />
+
+      <div class="im-tabs-bar">
+        <div class="im-tabs">
+          <label class="im-tab" data-t="toc" for={"imtab-#{i.issue.issue_id}-toc"}>
+            Table of Contents
+          </label>
+          <label class="im-tab" data-t="data" for={"imtab-#{i.issue.issue_id}-data"}>
+            Issue Data
+          </label>
+          <label class="im-tab" data-t="galleys" for={"imtab-#{i.issue.issue_id}-galleys"}>
+            Issue Galleys
+          </label>
+        </div>
+      </div>
+
+      <div class="apd-body im-body">
+        <div class="im-tab-panel" data-t="toc">
+          <div class="im-section-header">
+            <h3 class="im-section-title">Articles</h3>
+          </div>
+          <div class="im-articles-list">
+            <details :for={a <- i.article_list} class="im-article-accordion">
+              <summary class="im-accordion-header">
+                <div class="im-accordion-caret-wrapper">
+                  <svg
+                    class="im-accordion-caret"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </div>
+                <span class="im-article-title">{a.title}</span>
+              </summary>
+              <div class="im-accordion-body">
+                <div class="im-article-actions">
+                  <a
+                    href={"/#{@ojs_journal.path}/workflow/access/#{a.submission_id}"}
+                    class="im-btn-action"
+                  >
+                    Submission
+                  </a>
+                </div>
+              </div>
+            </details>
+            <div :if={i.article_list == []} class="ojs-empty-state">
+              No articles in this issue yet.
+            </div>
+          </div>
+        </div>
+
+        <div class="im-tab-panel" data-t="data">
+          <form
+            method="post"
+            action={"/#{@ojs_journal.path}/dashboard/issues/#{i.issue.issue_id}/update"}
+            id={"issue-data-form-#{i.issue.issue_id}"}
+            class="ci-form"
+            enctype="multipart/form-data"
+          >
+            <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+            <.issue_fields
+              item={i}
+              uid={to_string(i.issue.issue_id)}
+              journal_path={@ojs_journal.path}
+            />
+            <div class="im-form-actions">
+              <button type="submit" class="apd-btn-ok">Save</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="im-tab-panel" data-t="galleys">
+          <div class="ojs-empty-state">No galleys associated with this issue.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="apd-footer im-footer">
+      <a href="#issues-page" class="apd-btn-cancel">Close</a>
+    </div>
+  </div>
+</div>
+
+<%!-- Konfirmasi Publish dan Delete (hanya issue yang belum terbit) --%>
+<%= for i <- @future do %>
+  <div id={"publish-issue-overlay-#{i.issue.issue_id}"} class="apd-overlay pi-overlay">
+    <div class="apd-panel pi-panel" role="dialog" aria-modal="true">
+      <div class="apd-header pi-header">
+        <a href="#issues-page" class="apd-back" aria-label="Back">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </a>
+        <h2 class="apd-title pi-title">Publish Issue</h2>
+        <span class="apd-title-spacer"></span>
+      </div>
+      <form
+        method="post"
+        action={"/#{@ojs_journal.path}/dashboard/issues/#{i.issue.issue_id}/publish"}
+        class="pi-form"
+      >
+        <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+        <div class="apd-body pi-body">
+          <p class="pi-message">Are you sure you want to publish the new issue ?</p>
+        </div>
+        <div class="apd-footer pi-footer">
+          <a href="#issues-page" class="apd-btn-cancel">Cancel</a>
+          <button type="submit" class="apd-btn-ok">OK</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id={"delete-issue-overlay-#{i.issue.issue_id}"} class="apd-overlay pi-overlay">
+    <div class="apd-panel pi-panel" role="dialog" aria-modal="true">
+      <div class="apd-header pi-header">
+        <a href="#issues-page" class="apd-back" aria-label="Back">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </a>
+        <h2 class="apd-title pi-title">Delete Issue</h2>
+        <span class="apd-title-spacer"></span>
+      </div>
+      <form
+        method="post"
+        action={"/#{@ojs_journal.path}/dashboard/issues/#{i.issue.issue_id}/delete"}
+        class="pi-form"
+      >
+        <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+        <div class="apd-body pi-body">
+          <p class="pi-message">
+            Delete this issue? Submissions scheduled in it will be returned to production.
+          </p>
+        </div>
+        <div class="apd-footer pi-footer">
+          <a href="#issues-page" class="apd-btn-cancel">Cancel</a>
+          <button type="submit" class="apd-btn-ok" id={"confirm-delete-#{i.issue.issue_id}"}>
+            Delete
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+<% end %>
