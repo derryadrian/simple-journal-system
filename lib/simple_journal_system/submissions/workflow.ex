@@ -265,10 +265,35 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
     "log.review.reviewReady" => "Review submitted",
     "publication.event.scheduled" => "Scheduled for publication",
     "publication.event.published" => "Published",
-    "publication.event.unpublished" => "Unpublished"
+    "publication.event.unpublished" => "Unpublished",
+    "submission.event.submissionSubmitted" => "Submission submitted",
+    "submission.event.fileRevised" => "File revised",
+    "submission.event.fileUploaded" => "File uploaded",
+    "submission.event.fileEdited" => "File edited",
+    "submission.event.general.metadataUpdated" => "Metadata updated",
+    "submission.event.general.messageSent" => "Message sent",
+    "submission.event.participantAdded" => "Participant added",
+    "submission.event.participantRemoved" => "Participant removed"
   }
 
-  defp activity_text(message), do: Map.get(@activity_text, message, message || "")
+  # Kunci yang belum dikenal diubah jadi kalimat dari bagian terakhirnya,
+  # mis. "submission.event.fileRevised" -> "File revised".
+  defp activity_text(nil), do: ""
+
+  defp activity_text(message) do
+    Map.get_lazy(@activity_text, message, fn ->
+      if String.match?(message, ~r/^[A-Za-z]+(\.[A-Za-z]+)+$/) do
+        message
+        |> String.split(".")
+        |> List.last()
+        |> String.replace(~r/([a-z])([A-Z])/, "\\1 \\2")
+        |> String.downcase()
+        |> String.capitalize()
+      else
+        message
+      end
+    end)
+  end
 
   @doc "Nama tampilan: nama depan + belakang dari user_settings, kalau tidak ada username."
   def display_names([]), do: %{}

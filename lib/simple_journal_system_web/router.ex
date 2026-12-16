@@ -227,6 +227,9 @@ defmodule SimpleJournalSystemWeb.Router do
     get "/dashboard/issues", OjsIssueController, :index
     post "/dashboard/issues", OjsIssueController, :create
     post "/dashboard/issues/:issue_id/publish", OjsIssueController, :publish
+    post "/dashboard/issues/:issue_id/unpublish", OjsIssueController, :unpublish
+    post "/dashboard/issues/:issue_id/update", OjsIssueController, :update
+    post "/dashboard/issues/:issue_id/delete", OjsIssueController, :delete
 
     delete "/dashboard/editorial/:id/copyedits/:file_id",
            OjsWorkflowController,

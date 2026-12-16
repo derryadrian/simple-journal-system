@@ -138,7 +138,8 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowControllerTest do
         |> html_response(200)
 
       assert html =~ "Naskah Workflow"
-      assert html =~ "Abstrak &lt;b&gt;uji&lt;/b&gt;"
+      assert html =~ "Abstrak uji"
+      refute html =~ "<b>uji"
       assert html =~ "assign-form"
       assert html =~ "Needs editor"
     end

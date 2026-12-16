@@ -1,6 +1,6 @@
 defmodule SimpleJournalSystemWeb.OjsIssueController do
   @moduledoc """
-  Pengelolaan terbitan (issue): daftar, buat, dan terbitkan. Hanya untuk
+  Pengelolaan terbitan (issue): daftar, buat, ubah, terbitkan, batal terbit, dan hapus. Hanya untuk
   Admin dan Manager jurnal.
   """
 
@@ -60,6 +60,65 @@ defmodule SimpleJournalSystemWeb.OjsIssueController do
         conn |> put_resp_content_type("text/plain") |> send_resp(404, "Not Found")
     end
   end
+
+  def unpublish(conn, %{"issue_id" => issue_id}) do
+    with {id, ""} <- Integer.parse(issue_id),
+         %{} = issue <- Issues.get(conn.assigns.ojs_journal.journal_id, id),
+         {:ok, _} <- Issues.unpublish(issue) do
+      conn
+      |> put_flash(:info, "Issue unpublished.")
+      |> redirect(to: back(conn) <> "?view=back-issues")
+    else
+      {:error, :not_published} ->
+        conn |> put_flash(:error, "That issue is not published.") |> redirect(to: back(conn))
+
+      _ ->
+        conn |> put_resp_content_type("text/plain") |> send_resp(404, "Not Found")
+    end
+  end
+
+  def update(conn, %{"issue_id" => issue_id} = params) do
+    journal = conn.assigns.ojs_journal
+
+    with {id, ""} <- Integer.parse(issue_id),
+         %{} = issue <- Issues.get(journal.journal_id, id) do
+      case Issues.update(journal, issue, Map.get(params, "issue", %{})) do
+        {:ok, _} ->
+          conn |> put_flash(:info, "Issue updated.") |> redirect(to: back_to(conn, issue))
+
+        {:error, :empty} ->
+          conn
+          |> put_flash(:error, "Enter at least a volume, number, year, or title.")
+          |> redirect(to: back_to(conn, issue))
+
+        {:error, _} ->
+          conn
+          |> put_flash(:error, "Volume and year must be whole numbers.")
+          |> redirect(to: back_to(conn, issue))
+      end
+    else
+      _ -> conn |> put_resp_content_type("text/plain") |> send_resp(404, "Not Found")
+    end
+  end
+
+  def delete(conn, %{"issue_id" => issue_id}) do
+    with {id, ""} <- Integer.parse(issue_id),
+         %{} = issue <- Issues.get(conn.assigns.ojs_journal.journal_id, id),
+         {:ok, _} <- Issues.delete(issue) do
+      conn |> put_flash(:info, "Issue deleted.") |> redirect(to: back(conn))
+    else
+      {:error, :published} ->
+        conn
+        |> put_flash(:error, "Unpublish the issue before deleting it.")
+        |> redirect(to: back(conn) <> "?view=back-issues")
+
+      _ ->
+        conn |> put_resp_content_type("text/plain") |> send_resp(404, "Not Found")
+    end
+  end
+
+  defp back_to(conn, %{published: 1}), do: back(conn) <> "?view=back-issues"
+  defp back_to(conn, _issue), do: back(conn)
 
   defp back(conn), do: "/#{conn.assigns.ojs_journal.path}/dashboard/issues"
 

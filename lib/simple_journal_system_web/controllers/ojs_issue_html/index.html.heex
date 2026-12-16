@@ -75,13 +75,68 @@
         <div class="manage-issue-main">
           <span class="settings-issue-label">{i.label}</span>
           <span class="manage-issue-count">
-            {if i.issue.published == 1,
+            {i.articles} article(s) · {if i.issue.published == 1,
               do: "Published " <> short_date(i.issue.date_published),
               else: "Future issue"}
           </span>
         </div>
 
         <div class="manage-issue-menu">
+          <details id={"issue-edit-#{i.issue.issue_id}"} class="manage-issues-create-box">
+            <summary class="manage-issue-menu-item">Edit</summary>
+            <form
+              method="post"
+              action={"/#{@ojs_journal.path}/dashboard/issues/#{i.issue.issue_id}/update"}
+              class="manage-issues-form"
+            >
+              <input
+                type="hidden"
+                name="_csrf_token"
+                value={Plug.CSRFProtection.get_csrf_token()}
+              />
+              <div class="rp-field">
+                <label class="rp-label" for={"edit_volume_#{i.issue.issue_id}"}>Volume</label>
+                <input
+                  type="text"
+                  name="issue[volume]"
+                  id={"edit_volume_#{i.issue.issue_id}"}
+                  value={i.issue.volume}
+                  class="review-input"
+                />
+              </div>
+              <div class="rp-field">
+                <label class="rp-label" for={"edit_number_#{i.issue.issue_id}"}>Number</label>
+                <input
+                  type="text"
+                  name="issue[number]"
+                  id={"edit_number_#{i.issue.issue_id}"}
+                  value={i.issue.number}
+                  class="review-input"
+                />
+              </div>
+              <div class="rp-field">
+                <label class="rp-label" for={"edit_year_#{i.issue.issue_id}"}>Year</label>
+                <input
+                  type="text"
+                  name="issue[year]"
+                  id={"edit_year_#{i.issue.issue_id}"}
+                  value={i.issue.year}
+                  class="review-input"
+                />
+              </div>
+              <div class="rp-field">
+                <label class="rp-label" for={"edit_title_#{i.issue.issue_id}"}>Title</label>
+                <input
+                  type="text"
+                  name="issue[title]"
+                  id={"edit_title_#{i.issue.issue_id}"}
+                  value={i.title}
+                  class="review-input"
+                />
+              </div>
+              <button type="submit" class="btn-ojs-primary">Save</button>
+            </form>
+          </details>
           <a
             href={"/#{@ojs_journal.path}/issue/view/#{i.issue.issue_id}"}
             class="manage-issue-menu-item"
@@ -95,6 +150,22 @@
           >
             <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
             <button type="submit" class="manage-issue-menu-item">Publish Issue</button>
+          </form>
+          <form
+            :if={i.issue.published == 1}
+            method="post"
+            action={"/#{@ojs_journal.path}/dashboard/issues/#{i.issue.issue_id}/unpublish"}
+          >
+            <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+            <button type="submit" class="manage-issue-menu-item">Unpublish</button>
+          </form>
+          <form
+            :if={i.issue.published == 0}
+            method="post"
+            action={"/#{@ojs_journal.path}/dashboard/issues/#{i.issue.issue_id}/delete"}
+          >
+            <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+            <button type="submit" class="manage-issue-menu-item is-danger">Delete</button>
           </form>
         </div>
       </div>

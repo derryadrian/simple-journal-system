@@ -196,6 +196,84 @@ defmodule SimpleJournalSystemWeb.OjsPublishingTest do
     end
   end
 
+  describe "kelola issue" do
+    test "edit mengubah volume, nomor, tahun, dan judul", %{conn: conn, journal: j, manager: m} do
+      issue = issue!(j)
+      conn = log_in_user(conn, m)
+
+      c =
+        post(conn, "/#{j.path}/dashboard/issues/#{issue.issue_id}/update", %{
+          "issue" => %{"volume" => "7", "number" => "4", "year" => "2030", "title" => "Baru"}
+        })
+
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "Issue updated"
+      [%{label: label}] = Issues.list(j.journal_id)
+      assert label =~ "Vol. 7 No. 4 (2030)"
+      assert label =~ "Baru"
+
+      c =
+        post(conn, "/#{j.path}/dashboard/issues/#{issue.issue_id}/update", %{
+          "issue" => %{"volume" => "x"}
+        })
+
+      assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "whole numbers"
+    end
+
+    test "unpublish mengembalikan artikel ke Scheduled", %{
+      conn: conn,
+      journal: j,
+      submission: s,
+      manager: m
+    } do
+      issue = issue!(j)
+      conn = log_in_user(conn, m)
+
+      post(conn, base(j, s) <> "/issue", %{"issue_id" => "#{issue.issue_id}"})
+      post(conn, base(j, s) <> "/publish")
+      {:ok, _} = Issues.publish(issue)
+      assert reload(s).status == 3
+
+      c = post(conn, "/#{j.path}/dashboard/issues/#{issue.issue_id}/unpublish")
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "unpublished"
+      assert reload(s).status == 5
+      assert Publishing.publication(s).status == 5
+      assert Issues.get(j.journal_id, issue.issue_id).published == 0
+    end
+
+    test "delete hanya untuk issue belum terbit dan melepas artikel terjadwal", %{
+      conn: conn,
+      journal: j,
+      submission: s,
+      manager: m
+    } do
+      issue = issue!(j)
+      conn = log_in_user(conn, m)
+
+      post(conn, base(j, s) <> "/issue", %{"issue_id" => "#{issue.issue_id}"})
+      post(conn, base(j, s) <> "/publish")
+      assert reload(s).status == 5
+
+      c = post(conn, "/#{j.path}/dashboard/issues/#{issue.issue_id}/delete")
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "Issue deleted"
+      assert Issues.get(j.journal_id, issue.issue_id) == nil
+      assert reload(s).status == 1
+      assert Publishing.publication(s).issue_id == nil
+
+      published = issue!(j)
+      {:ok, _} = Issues.publish(published)
+      c = post(conn, "/#{j.path}/dashboard/issues/#{published.issue_id}/delete")
+      assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "Unpublish the issue"
+      assert Issues.get(j.journal_id, published.issue_id)
+    end
+
+    test "daftar menampilkan jumlah artikel", %{conn: conn, journal: j, manager: m} do
+      issue!(j)
+      html = conn |> log_in_user(m) |> get("/#{j.path}/dashboard/issues") |> html_response(200)
+      assert html =~ "0 article(s)"
+      assert html =~ "Edit"
+    end
+  end
+
   describe "galley" do
     test "tambah dan hapus galley dari file production ready", %{
       conn: conn,

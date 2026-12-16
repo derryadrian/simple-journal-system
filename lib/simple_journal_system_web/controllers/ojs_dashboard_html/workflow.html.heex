@@ -125,14 +125,24 @@
   <div class="editor-main-content">
     <div class="wf-header">
       <div class="wf-header-main">
-        <h1 class="wf-title">{@data.row.title || "Untitled Submission"}</h1>
-        <div class="wf-meta">
-          <span class="wf-meta-id">#{@data.submission.submission_id}</span>
-          <span>{author_names(@data.row.authors)}</span>
+        <div class="wf-nav-row">
+          <h1 class="wf-title">{@data.row.title || "Untitled Submission"}</h1>
         </div>
+        <p class="wf-meta">
+          <span class="wf-meta-id">ID {@data.submission.submission_id}</span>
+          <span aria-hidden="true">·</span>
+          <span>{author_names(@data.row.authors)}</span>
+          <span :if={@data.submission.date_submitted} aria-hidden="true">·</span>
+          <span :if={@data.submission.date_submitted}>
+            Submitted {short_date(@data.submission.date_submitted)}
+          </span>
+        </p>
       </div>
       <div class="wf-header-side">
-        <span class="wf-stage-pill">{@data.row.stage_name}</span>
+        <span class="wf-stage-pill">
+          <span class={"stage-dot #{stage_class(@data.submission.stage_id)}"}></span>
+          {@data.row.stage_name}
+        </span>
         <span
           :if={@mode == :editor and needs_editor?(@data.participants)}
           class="wf-status-badge wf-status-warn"
@@ -140,15 +150,6 @@
           Needs editor
         </span>
       </div>
-    </div>
-
-    <div class="wf-nav-row">
-      <span
-        :for={{id, label} <- stages()}
-        class={"wf-nav-link #{if id == @data.submission.stage_id, do: "wf-stage-active"}"}
-      >
-        {label}
-      </span>
     </div>
 
     <div class="wf-panel">
@@ -159,7 +160,7 @@
               <h2 class="wf-card-title">Abstract</h2>
             </div>
             <p :if={@data.abstract == ""} class="wf-empty">No abstract.</p>
-            <div :if={@data.abstract != ""}>{@data.abstract}</div>
+            <div :if={@data.abstract != ""} class="wf-richtext">{plain_text(@data.abstract)}</div>
           </div>
 
           <div class="wf-card" id="wf-files">
@@ -241,9 +242,11 @@
                       id={"review-comments-#{r.review_id}"}
                     >
                       <summary class="wf-hint">Comments</summary>
-                      <p :if={r.comments}><strong>For author and editor:</strong> {r.comments}</p>
+                      <p :if={r.comments}>
+                        <strong>For author and editor:</strong> {plain_text(r.comments)}
+                      </p>
                       <p :if={r.private_comments}>
-                        <strong>For editor only:</strong> {r.private_comments}
+                        <strong>For editor only:</strong> {plain_text(r.private_comments)}
                       </p>
                     </details>
                   </td>
@@ -395,7 +398,7 @@
             <div class="wf-card-header">
               <h2 class="wf-card-title">Reviewer Comments</h2>
             </div>
-            <p :for={c <- @data.author_comments} class="wf-comment">{c}</p>
+            <p :for={c <- @data.author_comments} class="wf-comment">{plain_text(c)}</p>
           </div>
 
           <div
@@ -687,7 +690,7 @@
               <div :for={n <- d.notes} class="wf-comment" id={"note-#{n.note_id}"}>
                 <strong>{n.from}</strong>
                 <span class="wf-hint">{short_date(n.date)}</span>
-                <div>{n.contents}</div>
+                <div class="wf-richtext">{plain_text(n.contents)}</div>
               </div>
 
               <form

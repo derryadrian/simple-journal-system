@@ -56,6 +56,27 @@ defmodule SimpleJournalSystemWeb.OjsDashboardHTML do
   def stage_state(id, current) when id == current, do: "active"
   def stage_state(_id, _current), do: "upcoming"
 
+  @doc """
+  Teks dari isi HTML (abstrak, komentar): tag dibuang, paragraf dan `<br>` jadi
+  baris baru, entitas umum dikembalikan. Aman ditampilkan karena tetap di-escape.
+  """
+  def plain_text(nil), do: ""
+
+  def plain_text(html) when is_binary(html) do
+    html
+    |> String.replace(~r{</p\s*>|<br\s*/?>}i, "\n")
+    |> String.replace(~r{<[^>]*>}, "")
+    |> String.replace("&nbsp;", " ")
+    |> String.replace("&lt;", "<")
+    |> String.replace("&gt;", ">")
+    |> String.replace("&quot;", "\"")
+    |> String.replace("&#39;", "'")
+    |> String.replace("&amp;", "&")
+    |> String.trim()
+  end
+
+  def plain_text(other), do: to_string(other)
+
   @doc "Belum ada manager atau sub-editor yang ditugaskan."
   def needs_editor?(participants) do
     not Enum.any?(participants, &(&1.role_id in [16, 17]))

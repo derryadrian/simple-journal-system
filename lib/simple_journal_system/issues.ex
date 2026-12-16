@@ -16,6 +16,7 @@ defmodule SimpleJournalSystem.Issues do
   alias SimpleJournalSystem.Repo
   alias SimpleJournalSystem.Submissions.Publication
   alias SimpleJournalSystem.Submissions.Publishing
+  alias SimpleJournalSystem.Submissions.Submission
 
   @doc "Semua issue jurnal ini: belum terbit dulu, lalu yang terbit (terbaru di atas)."
   def list(journal_id) do
@@ -26,13 +27,16 @@ defmodule SimpleJournalSystem.Issues do
           order_by: [asc: i.published, desc: i.year, desc: i.volume, desc: i.issue_id]
       )
 
-    titles = titles(Enum.map(issues, & &1.issue_id))
+    ids = Enum.map(issues, & &1.issue_id)
+    titles = titles(ids)
+    counts = article_counts(ids)
 
     Enum.map(
       issues,
       &%{
         issue: &1,
         title: Map.get(titles, &1.issue_id),
+        articles: Map.get(counts, &1.issue_id, 0),
         label: label(&1, Map.get(titles, &1.issue_id))
       }
     )
@@ -137,6 +141,142 @@ defmodule SimpleJournalSystem.Issues do
         published
       end
     end)
+  end
+
+  @doc """
+  Mengubah volume, nomor, tahun, dan judul issue. Aturan isi sama dengan `create/2`.
+  """
+  def update(%Journal{} = journal, %Issue{} = issue, attrs) do
+    volume = parse_int(attrs["volume"])
+    year = parse_int(attrs["year"])
+    number = blank_to_nil(attrs["number"])
+    title = blank_to_nil(attrs["title"])
+
+    cond do
+      Enum.all?([volume, year, number, title], &is_nil/1) and attrs["volume"] in [nil, ""] and
+          attrs["year"] in [nil, ""] ->
+        {:error, :empty}
+
+      attrs["volume"] not in [nil, ""] and is_nil(volume) ->
+        {:error, :invalid_volume}
+
+      attrs["year"] not in [nil, ""] and is_nil(year) ->
+        {:error, :invalid_year}
+
+      true ->
+        Repo.transaction(fn ->
+          updated =
+            issue
+            |> Ecto.Changeset.change(
+              volume: volume,
+              number: number,
+              year: year,
+              show_volume: flag(volume),
+              show_number: flag(number),
+              show_year: flag(year),
+              show_title: flag(title),
+              last_modified: now()
+            )
+            |> Repo.update!()
+
+          Repo.delete_all(
+            from s in "issue_settings",
+              where: s.issue_id == ^issue.issue_id and s.setting_name == "title"
+          )
+
+          if title do
+            Repo.insert_all("issue_settings", [
+              %{
+                issue_id: issue.issue_id,
+                locale: journal.primary_locale || "",
+                setting_name: "title",
+                setting_value: title
+              }
+            ])
+          end
+
+          updated
+        end)
+    end
+  end
+
+  @doc """
+  Membatalkan terbit issue. Artikel yang sudah terbit di issue ini kembali
+  berstatus Scheduled. `{:ok, issue}` atau `{:error, :not_published}`.
+  """
+  def unpublish(%Issue{} = issue) do
+    Repo.transaction(fn ->
+      fresh = Repo.get!(Issue, issue.issue_id)
+
+      if fresh.published == 0 do
+        Repo.rollback(:not_published)
+      else
+        unpublished =
+          fresh
+          |> Ecto.Changeset.change(published: 0, date_published: nil, last_modified: now())
+          |> Repo.update!()
+
+        set_status(unpublished.issue_id, 3, 5)
+        unpublished
+      end
+    end)
+  end
+
+  @doc """
+  Menghapus issue yang belum terbit. Artikel yang dijadwalkan di dalamnya kembali
+  ke production (status queued, tanpa issue). Issue yang sudah terbit harus
+  dibatalkan terbitnya dulu: `{:error, :published}`.
+  """
+  def delete(%Issue{} = issue) do
+    Repo.transaction(fn ->
+      fresh = Repo.get!(Issue, issue.issue_id)
+
+      if fresh.published == 1 do
+        Repo.rollback(:published)
+      else
+        set_status(fresh.issue_id, 5, 1)
+
+        Repo.update_all(from(p in Publication, where: p.issue_id == ^fresh.issue_id),
+          set: [issue_id: nil]
+        )
+
+        Repo.delete_all(from s in "issue_settings", where: s.issue_id == ^fresh.issue_id)
+        Repo.delete!(fresh)
+      end
+    end)
+  end
+
+  @doc "Jumlah artikel per issue: `%{issue_id => jumlah}`."
+  def article_counts([]), do: %{}
+
+  def article_counts(issue_ids) do
+    from(p in Publication,
+      where: p.issue_id in ^issue_ids,
+      group_by: p.issue_id,
+      select: {p.issue_id, count(p.publication_id)}
+    )
+    |> Repo.all()
+    |> Map.new()
+  end
+
+  # Mengubah status publikasi issue ini dari `from` ke `to`, beserta statusnya di naskah.
+  defp set_status(issue_id, from, to) do
+    submission_ids =
+      Repo.all(
+        from p in Publication,
+          where: p.issue_id == ^issue_id and p.status == ^from,
+          select: p.submission_id
+      )
+
+    Repo.update_all(
+      from(p in Publication, where: p.issue_id == ^issue_id and p.status == ^from),
+      set: [status: to, last_modified: now()]
+    )
+
+    Repo.update_all(
+      from(s in Submission, where: s.submission_id in ^submission_ids),
+      set: [status: to, last_modified: now()]
+    )
   end
 
   @doc "Nama issue untuk ditampilkan, mis. `Vol. 1 No. 2 (2026): Judul`."
