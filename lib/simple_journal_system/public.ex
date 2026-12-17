@@ -152,8 +152,11 @@ defmodule SimpleJournalSystem.Public do
     s
     |> Contributors.list()
     |> Enum.map(fn a ->
-      a.preferred_public_name ||
-        [a.given_name, a.family_name] |> Enum.reject(&(&1 in [nil, ""])) |> Enum.join(" ")
+      # Nilai kosong dari Contributors.list/1 berupa "" (bukan nil), jadi `||` tidak cukup.
+      case String.trim(a.preferred_public_name || "") do
+        "" -> [a.given_name, a.family_name] |> Enum.reject(&(&1 in [nil, ""])) |> Enum.join(" ")
+        preferred -> preferred
+      end
     end)
     |> Enum.reject(&(&1 in [nil, ""]))
     |> Enum.join(", ")
