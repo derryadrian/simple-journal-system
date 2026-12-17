@@ -415,7 +415,7 @@ defmodule SimpleJournalSystemWeb.OjsPublishingTest do
       assert Publishing.galleys(s) == []
     end
 
-    test "label kosong dan file di luar production ditolak", %{
+    test "label kosong diisi dari tipe file, file di luar production ditolak", %{
       conn: conn,
       journal: j,
       submission: s,
@@ -423,14 +423,18 @@ defmodule SimpleJournalSystemWeb.OjsPublishingTest do
       ready: ready
     } do
       conn = conn |> log_in_user(m)
-      c = galley!(conn, j, s, ready, "  ")
-      assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "label"
 
       c =
         post(conn, base(j, s) <> "/galleys", %{"label" => "X", "submission_file_id" => "999999"})
 
       assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "production ready"
       assert Publishing.galleys(s) == []
+
+      c = galley!(conn, j, s, ready, "  ")
+      assert Phoenix.Flash.get(c.assigns.flash, :error) == nil
+      assert [%{label: label}] = Publishing.galleys(s)
+      assert label != ""
+      assert label == String.upcase(label)
     end
   end
 
