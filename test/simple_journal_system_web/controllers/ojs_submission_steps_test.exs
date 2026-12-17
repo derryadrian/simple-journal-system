@@ -305,14 +305,14 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionStepsTest do
   end
 
   describe "stepper" do
-    test "menandai langkah yang sudah selesai", ctx do
+    test "Contributors belum centang walau penulis sudah tercatat, bila file belum diunggah",
+         ctx do
       %{conn: conn, journal: journal, submission: s} = ctx
 
       html = conn |> get(base(journal, s) <> "?step=details") |> html_response(200)
 
-      # Contributors sudah terisi (penulis sendiri), Files belum.
       assert html =~ ~r/id="step-contributors"[^>]*>/
-      assert html =~ "is-done"
+      refute html =~ ~r/is-done[^>]*id="step-contributors"/
     end
   end
 end

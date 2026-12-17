@@ -560,7 +560,13 @@
                   value={Plug.CSRFProtection.get_csrf_token()}
                 />
                 <label class="wf-hint" for="galley_label">Label (e.g. PDF)</label>
-                <input type="text" name="label" id="galley_label" class="wf-input-inline" />
+                <input
+                  type="text"
+                  name="label"
+                  id="galley_label"
+                  class="wf-input-inline"
+                  value="PDF"
+                />
                 <label class="wf-hint" for="galley_file">File</label>
                 <select name="submission_file_id" id="galley_file" class="wf-input-inline">
                   <option :for={f <- @data.publishing.candidates} value={f.submission_file_id}>

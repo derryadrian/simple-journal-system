@@ -175,7 +175,10 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
       "accept" => review ++ revisions,
       "new_round" => revisions,
       "send_to_production" =>
-        AuthorFiles.list(submission, FileStage.final()) ++ Copyediting.list(submission)
+        Enum.uniq_by(
+          AuthorFiles.list(submission, FileStage.final()) ++ Copyediting.list(submission),
+          &{&1.name, &1.genre}
+        )
     }
   end
 
@@ -406,12 +409,13 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
         from uug in "user_user_groups",
           join: ug in UserGroup,
           on: ug.user_group_id == uug.user_group_id,
-          join: ugs in "user_group_stage",
+          left_join: ugs in "user_group_stage",
           on:
             ugs.user_group_id == ug.user_group_id and ugs.context_id == ^submission.context_id and
               ugs.stage_id == ^submission.stage_id,
           where:
             ug.context_id == ^submission.context_id and ug.role_id in ^assignable_roles() and
+              (ug.role_id == ^Roles.manager() or not is_nil(ugs.user_group_id)) and
               (is_nil(uug.date_end) or uug.date_end > ^now),
           select: {uug.user_id, uug.user_group_id},
           distinct: true
@@ -481,12 +485,14 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
             uug.user_id == ^user_id and uug.user_group_id == ^group.user_group_id and
               (is_nil(uug.date_end) or uug.date_end > ^now)
       ) and
-      Repo.exists?(
-        from ugs in "user_group_stage",
-          where:
-            ugs.user_group_id == ^group.user_group_id and ugs.context_id == ^submission.context_id and
-              ugs.stage_id == ^submission.stage_id
-      )
+      (group.role_id == Roles.manager() or
+         Repo.exists?(
+           from ugs in "user_group_stage",
+             where:
+               ugs.user_group_id == ^group.user_group_id and
+                 ugs.context_id == ^submission.context_id and
+                 ugs.stage_id == ^submission.stage_id
+         ))
   end
 
   @doc "Mencabut penugasan editor. Penugasan author tidak bisa dicabut dari sini."
