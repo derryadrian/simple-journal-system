@@ -28,6 +28,17 @@ defmodule SimpleJournalSystemWeb.OjsPublicController do
     )
   end
 
+  def search(conn, %{"journal_path" => path} = params) do
+    query = if is_binary(params["query"]), do: String.trim(params["query"]), else: ""
+
+    render(conn, :search,
+      journal_path: path,
+      page_title: "Search - #{conn.assigns.ojs_journal_name}",
+      query: query,
+      results: Public.search(conn.assigns.ojs_journal.journal_id, query)
+    )
+  end
+
   def issue(conn, %{"journal_path" => path, "issue_id" => id}) do
     with {issue_id, ""} <- Integer.parse(id),
          %{} = page <- Public.issue(conn.assigns.ojs_journal.journal_id, issue_id) do

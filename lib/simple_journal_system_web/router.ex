@@ -178,6 +178,7 @@ defmodule SimpleJournalSystemWeb.Router do
 
     get "/issue/current", OjsPublicController, :current
     get "/issue/archive", OjsPublicController, :archive
+    get "/search", OjsPublicController, :search
     get "/issue/view/:issue_id", OjsPublicController, :issue
     get "/article/view/:id", OjsPublicController, :article
     get "/article/download/:id/:galley_id", OjsPublicController, :download

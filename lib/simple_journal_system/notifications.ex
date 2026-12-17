@@ -183,6 +183,9 @@ defmodule SimpleJournalSystem.Notifications do
   defp decision_text("send_to_production"),
     do: {"Sent to production", "Your submission has been sent to production."}
 
+  defp decision_text("back_from_production"),
+    do: {"Back to copyediting", "Your submission has been returned to the copyediting stage."}
+
   defp decision_text(_),
     do: {"Editorial decision", "The editors recorded a decision on your submission."}
 

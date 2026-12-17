@@ -274,6 +274,7 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
     "editor.submission.decision.resubmit.log" => "Asked to resubmit for review",
     "editor.submission.decision.newReviewRound.log" => "Started a new review round",
     "editor.submission.decision.sendToProduction.log" => "Sent to production",
+    "editor.submission.decision.backToCopyediting.log" => "Sent back to copyediting",
     "log.review.reviewerAssigned" => "Reviewer assigned",
     "log.review.reviewCleared" => "Reviewer removed",
     "log.review.reviewAccepted" => "Reviewer accepted the review request",
