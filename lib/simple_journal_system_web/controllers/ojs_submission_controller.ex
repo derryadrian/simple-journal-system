@@ -364,6 +364,8 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
     )
   end
 
+  # Langkah dianggap selesai hanya bila semua langkah sebelumnya juga selesai, jadi
+  # "Contributors" tidak sudah centang hanya karena penulis otomatis tercatat.
   defp done_steps(draft, files, contributors) do
     [
       {"details", draft.title != "" and draft.abstract != ""},
@@ -371,7 +373,7 @@ defmodule SimpleJournalSystemWeb.OjsSubmissionController do
       {"contributors", contributors != []},
       {"editors", Submit.comments(draft.submission) != ""}
     ]
-    |> Enum.filter(&elem(&1, 1))
+    |> Enum.take_while(&elem(&1, 1))
     |> Enum.map(&elem(&1, 0))
   end
 

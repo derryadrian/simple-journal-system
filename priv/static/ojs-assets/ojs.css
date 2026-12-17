@@ -23319,3 +23319,27 @@ a.im-btn-action { text-decoration: none; }
   background: #fff;
 }
 /* === akhir hari ke-1 === */
+/* Form aksi di halaman workflow (Send for Review, Add Reviewer, Add Galley, Publish, dll.) */
+.wf-action-form { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.wf-action-form .wf-hint { display: block; margin: 0; }
+.wf-action-form .wf-input-inline,
+.wf-action-form input[type="text"],
+.wf-action-form input[type="date"],
+.wf-action-form input[type="file"],
+.wf-action-form select,
+.wf-action-form textarea { width: 100%; min-width: 0; box-sizing: border-box; }
+.wf-action-form label.wf-hint { font-weight: 600; color: #444; margin-top: 4px; }
+.wf-action-form label.wf-hint:has(input[type="checkbox"]) { display: flex; align-items: flex-start; gap: 8px; font-weight: 400; margin-top: 0; }
+.wf-action-form label.wf-hint input[type="checkbox"] { margin-top: 3px; flex: none; }
+.wf-action-panel summary { list-style: none; }
+.wf-action-panel summary::-webkit-details-marker { display: none; }
+button.wf-btn-action-primary,
+button.wf-btn-action {
+  display: block; width: 100%; box-sizing: border-box; padding: 10px 16px; border-radius: 2px;
+  font-size: 0.8125rem; font-weight: 600; text-align: center; cursor: pointer; font-family: inherit;
+}
+button.wf-btn-action-primary { background: #006798; color: #fff; border: 1px solid #006798; }
+button.wf-btn-action-primary:hover { background: #004d6e; border-color: #004d6e; }
+button.wf-btn-action { background: #fff; color: #333; border: 1px solid #ccc; }
+button.wf-btn-action:hover { background: #f5f5f5; border-color: #999; }
+#wf-publication select, #pub-issue-form select { width: 100%; max-width: 100%; box-sizing: border-box; }

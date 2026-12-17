@@ -88,6 +88,7 @@ defmodule SimpleJournalSystem.Submissions.Publishing do
   """
   def add_galley(%Submission{} = submission, label, submission_file_id) do
     label = String.trim(to_string(label || ""))
+    label = if label == "", do: default_label(submission, submission_file_id), else: label
 
     with true <- editable?(submission) || {:error, :closed},
          true <- label != "" || {:error, :invalid_label},
@@ -118,6 +119,21 @@ defmodule SimpleJournalSystem.Submissions.Publishing do
     else
       {:error, reason} -> {:error, reason}
       _ -> {:error, :invalid_file}
+    end
+  end
+
+  # Label bawaan galley: format file (PDF, HTML, ...), bukan nama file.
+  defp default_label(submission, submission_file_id) do
+    with {id, ""} <- Integer.parse(to_string(submission_file_id)),
+         %{name: name} <-
+           Enum.find(
+             AuthorFiles.list(submission, FileStage.production_ready()),
+             &(&1.submission_file_id == id)
+           ),
+         ext when ext != "" <- name |> Path.extname() |> String.trim_leading(".") do
+      String.upcase(ext)
+    else
+      _ -> ""
     end
   end
 
