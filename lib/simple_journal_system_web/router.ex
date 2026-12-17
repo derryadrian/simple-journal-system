@@ -220,6 +220,16 @@ defmodule SimpleJournalSystemWeb.Router do
          :reply_discussion
 
     post "/dashboard/editorial/:id/unpublish", OjsWorkflowController, :unpublish
+    post "/dashboard/editorial/:id/metadata", OjsWorkflowController, :update_metadata
+    post "/dashboard/editorial/:id/contributors", OjsWorkflowController, :save_contributor
+
+    delete "/dashboard/editorial/:id/contributors/:author_id",
+           OjsWorkflowController,
+           :delete_contributor
+
+    put "/dashboard/editorial/:id/contributors/:author_id/primary",
+        OjsWorkflowController,
+        :primary_contributor
 
     get "/dashboard/settings", OjsSettingsController, :show
     put "/dashboard/settings", OjsSettingsController, :update

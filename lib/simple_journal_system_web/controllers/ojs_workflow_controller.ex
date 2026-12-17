@@ -12,8 +12,10 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
   alias SimpleJournalSystem.Notifications
   alias SimpleJournalSystem.Reviews.Assignments, as: ReviewerAssignments
   alias SimpleJournalSystem.Reviews.Revisions
+  alias SimpleJournalSystem.Submissions.Contributors
   alias SimpleJournalSystem.Submissions.Copyediting
   alias SimpleJournalSystem.Submissions.Discussions
+  alias SimpleJournalSystem.Submissions.Metadata
   alias SimpleJournalSystem.Submissions.Publishing
   alias SimpleJournalSystem.Submissions.Decisions
   alias SimpleJournalSystem.Submissions.FileStorage
@@ -132,6 +134,77 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
       end
     end)
   end
+
+  # --- Metadata: judul, abstrak, kontributor (Publication tab) ---------------------
+
+  def update_metadata(conn, %{"id" => id} = params) do
+    with_decider(conn, id, fn submission, user, back ->
+      case Metadata.update(submission, user, params) do
+        {:ok, _} ->
+          conn |> put_flash(:info, "Metadata saved.") |> redirect(to: back)
+
+        {:error, reason} ->
+          conn |> put_flash(:error, metadata_error(reason)) |> redirect(to: back)
+      end
+    end)
+  end
+
+  def save_contributor(conn, %{"id" => id} = params) do
+    with_metadata(conn, id, fn submission, back ->
+      author_id = parse_ids([params["contributor_id"] || ""]) |> List.first()
+
+      case Contributors.save(submission, author_id, Map.get(params, "contributor", %{})) do
+        {:ok, _} ->
+          conn |> put_flash(:info, "Contributor saved.") |> redirect(to: back)
+
+        {:error, errors} when is_map(errors) ->
+          msg = errors |> Map.values() |> List.flatten() |> Enum.join(" ")
+          conn |> put_flash(:error, "Contributor not saved. #{msg}") |> redirect(to: back)
+
+        {:error, _} ->
+          conn |> put_flash(:error, "Contributor not found.") |> redirect(to: back)
+      end
+    end)
+  end
+
+  def delete_contributor(conn, %{"id" => id, "author_id" => author_id}) do
+    with_metadata(conn, id, fn submission, back ->
+      case Contributors.delete(submission, List.first(parse_ids([author_id]))) do
+        :ok ->
+          conn |> put_flash(:info, "Contributor removed.") |> redirect(to: back)
+
+        {:error, :primary_contact} ->
+          conn
+          |> put_flash(:error, "Make another contributor the primary contact first.")
+          |> redirect(to: back)
+
+        {:error, _} ->
+          conn |> put_flash(:error, "Contributor not found.") |> redirect(to: back)
+      end
+    end)
+  end
+
+  def primary_contributor(conn, %{"id" => id, "author_id" => author_id}) do
+    with_metadata(conn, id, fn submission, back ->
+      case Contributors.make_primary(submission, List.first(parse_ids([author_id]))) do
+        :ok -> conn |> put_flash(:info, "Primary contact changed.") |> redirect(to: back)
+        _ -> conn |> put_flash(:error, "Contributor not found.") |> redirect(to: back)
+      end
+    end)
+  end
+
+  defp with_metadata(conn, id, fun) do
+    with_decider(conn, id, fn submission, _user, back ->
+      if Metadata.editable?(submission) do
+        fun.(submission, back)
+      else
+        conn |> put_flash(:error, metadata_error(:closed)) |> redirect(to: back)
+      end
+    end)
+  end
+
+  defp metadata_error(:title_required), do: "Please enter a title."
+  defp metadata_error(_), do: "Metadata cannot be changed now."
 
   def remove_galley(conn, %{"id" => id, "galley_id" => galley_id}) do
     with_decider(conn, id, fn submission, _user, back ->
