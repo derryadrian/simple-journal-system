@@ -9,8 +9,13 @@ defmodule SimpleJournalSystemWeb.Plugs.RateLimitLogin do
   def init(opts), do: opts
 
   def call(conn, _opts) do
-    identifier =
-      RateLimit.get_identifier_for_email(conn, conn.params["user"] |> Map.get("email", ""))
+    email =
+      case conn.params do
+        %{"user" => %{"email" => email}} when is_binary(email) -> email
+        _ -> ""
+      end
+
+    identifier = RateLimit.get_identifier_for_email(conn, email)
 
     case RateLimit.check_login_limit(identifier) do
       {:ok, _remaining} ->

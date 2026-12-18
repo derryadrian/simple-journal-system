@@ -82,6 +82,8 @@ defmodule SimpleJournalSystem.Reviews.Assignments do
         date_response_due: a.date_response_due,
         date_due: a.date_due,
         status: assignment_status(a),
+        can_remind?: remindable?(a),
+        date_reminded: a.date_reminded,
         recommendation: a.recommendation,
         recommendation_name: a.recommendation && ReviewRecommendation.name(a.recommendation),
         comments: Map.get(comments, {a.review_id, 1}),
@@ -111,13 +113,7 @@ defmodule SimpleJournalSystem.Reviews.Assignments do
           select: a.reviewer_id
       )
 
-    # Author dan peserta naskah ini tidak boleh mereview naskahnya sendiri.
-    involved =
-      Repo.all(
-        from sa in StageAssignment,
-          where: sa.submission_id == ^submission.submission_id,
-          select: sa.user_id
-      )
+    involved = involved_ids(submission)
 
     ids =
       Repo.all(reviewer_ids_query(submission.context_id))
@@ -213,6 +209,42 @@ defmodule SimpleJournalSystem.Reviews.Assignments do
 
   def unassign(_submission, _review_id), do: {:error, :not_found}
 
+  @doc """
+  Mencatat pengingat ke reviewer (`date_reminded`). Hanya untuk penugasan yang
+  masih berjalan. `{:ok, assignment}`, `{:error, :not_found}` atau
+  `{:error, :not_pending}` (sudah selesai, ditolak, atau dibatalkan).
+  """
+  def remind(%Submission{} = submission, review_id) when is_integer(review_id) do
+    assignment =
+      Repo.one(
+        from a in ReviewAssignment,
+          where: a.review_id == ^review_id and a.submission_id == ^submission.submission_id
+      )
+
+    cond do
+      is_nil(assignment) ->
+        {:error, :not_found}
+
+      not remindable?(assignment) ->
+        {:error, :not_pending}
+
+      true ->
+        {:ok,
+         assignment
+         |> Ecto.Changeset.change(
+           date_reminded: now(),
+           reminder_was_automatic: 0,
+           last_modified: now()
+         )
+         |> Repo.update!()}
+    end
+  end
+
+  def remind(_submission, _review_id), do: {:error, :not_found}
+
+  defp remindable?(%ReviewAssignment{} = a),
+    do: a.cancelled != 1 and a.declined != 1 and is_nil(a.date_completed)
+
   # Status yang ditetapkan oleh keputusan editor atau revisi author: tidak boleh
   # ditimpa hasil hitung penugasan reviewer.
   @decided_statuses [1, 2, 4, 5, 11, 15]
@@ -268,9 +300,19 @@ defmodule SimpleJournalSystem.Reviews.Assignments do
       distinct: true
   end
 
+  # Author dan peserta naskah ini tidak boleh mereview naskahnya sendiri.
+  defp involved_ids(%Submission{} = submission) do
+    Repo.all(
+      from sa in StageAssignment,
+        where: sa.submission_id == ^submission.submission_id,
+        select: sa.user_id
+    )
+  end
+
   defp parse_reviewer(%Submission{} = submission, value) do
     with {id, ""} <- Integer.parse(to_string(value)),
-         true <- id in Repo.all(reviewer_ids_query(submission.context_id)) do
+         true <- id in Repo.all(reviewer_ids_query(submission.context_id)),
+         false <- id in involved_ids(submission) do
       {:ok, id}
     else
       _ -> {:error, :invalid_reviewer}

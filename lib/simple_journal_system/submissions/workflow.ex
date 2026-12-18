@@ -23,7 +23,9 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
   alias SimpleJournalSystem.Reviews.Assignments, as: ReviewerAssignments
   alias SimpleJournalSystem.Reviews.ReviewRound
   alias SimpleJournalSystem.Reviews.Revisions
+  alias SimpleJournalSystem.Submissions.Contributors
   alias SimpleJournalSystem.Submissions.Copyediting
+  alias SimpleJournalSystem.Submissions.Metadata
   alias SimpleJournalSystem.Submissions.Publishing
   alias SimpleJournalSystem.Submissions.AuthorFiles
   alias SimpleJournalSystem.Submissions.Decisions
@@ -116,6 +118,7 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
       author_comments: if(mode == :author, do: author_review_comments(submission), else: []),
       decision_files: decision_files(submission),
       publishing: publishing(submission),
+      metadata: metadata(submission, decide?),
       review_round: round,
       # Daftar reviewer (nama dan komentar rahasia) hanya untuk editor.
       reviewers: if(round && mode == :editor, do: ReviewerAssignments.list(round), else: []),
@@ -132,7 +135,20 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
   end
 
   # Komentar reviewer yang boleh dibaca author, tanpa identitas reviewer.
+  # Komentar reviewer baru terlihat oleh author setelah editor mengambil keputusan
+  # di tahap review (accept, revisi, resubmit, atau decline), seperti di OJS.
   defp author_review_comments(%Submission{} = submission) do
+    if Repo.exists?(
+         from d in SimpleJournalSystem.Submissions.EditDecision,
+           where: d.submission_id == ^submission.submission_id and d.stage_id == 3
+       ) do
+      review_comments_for_author(submission)
+    else
+      []
+    end
+  end
+
+  defp review_comments_for_author(%Submission{} = submission) do
     Repo.all(
       from c in SimpleJournalSystem.Submissions.SubmissionComment,
         where:
@@ -179,6 +195,16 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
           AuthorFiles.list(submission, FileStage.final()) ++ Copyediting.list(submission),
           &{&1.name, &1.genre}
         )
+    }
+  end
+
+  # Data form metadata (judul, abstrak, kontributor) untuk editor.
+  defp metadata(%Submission{} = submission, decide?) do
+    %{
+      editable?: decide? and Metadata.editable?(submission),
+      title: publication_text(submission, "title"),
+      abstract: publication_text(submission, "abstract"),
+      contributors: Contributors.list(submission)
     }
   end
 
@@ -261,6 +287,7 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
     "editor.submission.decision.resubmit.log" => "Asked to resubmit for review",
     "editor.submission.decision.newReviewRound.log" => "Started a new review round",
     "editor.submission.decision.sendToProduction.log" => "Sent to production",
+    "editor.submission.decision.backToCopyediting.log" => "Sent back to copyediting",
     "log.review.reviewerAssigned" => "Reviewer assigned",
     "log.review.reviewCleared" => "Reviewer removed",
     "log.review.reviewAccepted" => "Reviewer accepted the review request",

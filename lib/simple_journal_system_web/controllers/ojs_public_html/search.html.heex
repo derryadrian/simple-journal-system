@@ -1,0 +1,48 @@
+<OjsJournalHTML.journal_header journal_path={@journal_path} ojs_journal_name={@ojs_journal_name} />
+
+<div class="journal-content" id="public-search">
+  <div class="container">
+    <div class="content-wrapper">
+      <h2 class="section-heading">Search</h2>
+
+      <form
+        method="get"
+        action={"/#{@journal_path}/search"}
+        class="pub-search-form"
+        id="search-form"
+      >
+        <input
+          type="search"
+          name="query"
+          value={@query}
+          placeholder="Title, abstract, author"
+          aria-label="Search"
+          class="pub-search-input"
+        />
+        <button type="submit" class="btn-article">Search</button>
+      </form>
+
+      <p :if={@query != "" and @results == []} class="about-content" id="no-results">
+        No articles matched "{@query}".
+      </p>
+
+      <div :if={@results != []} class="articles-list" id="search-results">
+        <article :for={a <- @results} class="article-card" id={"article-#{a.submission_id}"}>
+          <div class="article-header">
+            <h3 class="article-title">
+              <a href={"/#{@journal_path}/article/view/#{a.submission_id}"}>{a.title}</a>
+            </h3>
+          </div>
+          <div class="article-body">
+            <div class="article-meta">
+              <div :if={a.authors != ""} class="article-authors">
+                <strong>Authors:</strong> {a.authors}
+              </div>
+              <div class="article-published"><strong>Issue:</strong> {a.issue_label}</div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </div>
+</div>

@@ -7,6 +7,7 @@ defmodule SimpleJournalSystemWeb.OjsPublicTest do
   alias SimpleJournalSystem.Journals
   alias SimpleJournalSystem.Repo
   alias SimpleJournalSystem.Submissions
+  alias SimpleJournalSystem.Submissions.Contributors
   alias SimpleJournalSystem.Submissions.Decisions
   alias SimpleJournalSystem.Submissions.Genre
   alias SimpleJournalSystem.Issues
@@ -150,6 +151,15 @@ defmodule SimpleJournalSystemWeb.OjsPublicTest do
              |> response(404)
     end
 
+    test "pencarian tidak menampilkan artikel yang belum terbit", %{
+      conn: conn,
+      journal: j,
+      submission: s
+    } do
+      html = conn |> get("/#{j.path}/search", %{"query" => "Naskah"}) |> html_response(200)
+      refute html =~ "article-#{s.submission_id}"
+    end
+
     test "artikel Scheduled pada issue belum terbit tetap tersembunyi", %{
       conn: conn,
       journal: j,
@@ -199,6 +209,83 @@ defmodule SimpleJournalSystemWeb.OjsPublicTest do
       assert html =~ "Naskah Publik"
       assert html =~ "abs"
       assert html =~ "/#{j.path}/article/download/#{s.submission_id}/#{g.galley_id}"
+    end
+
+    test "nama penulis: nama publik bila ada, kalau kosong nama depan + belakang", %{
+      conn: conn,
+      journal: j,
+      submission: s
+    } do
+      [first | _] = Contributors.list(s)
+
+      Repo.delete_all(from a in "author_settings", where: a.author_id == ^first.author_id)
+
+      Repo.insert_all("author_settings", [
+        %{
+          author_id: first.author_id,
+          locale: "en",
+          setting_name: "givenName",
+          setting_value: "Budi"
+        },
+        %{
+          author_id: first.author_id,
+          locale: "en",
+          setting_name: "familyName",
+          setting_value: "Santoso"
+        },
+        %{
+          author_id: first.author_id,
+          locale: "en",
+          setting_name: "preferredPublicName",
+          setting_value: ""
+        }
+      ])
+
+      html = conn |> get("/#{j.path}/article/view/#{s.submission_id}") |> html_response(200)
+      assert html =~ "Budi Santoso"
+
+      Repo.update_all(
+        from(a in "author_settings",
+          where: a.author_id == ^first.author_id and a.setting_name == "preferredPublicName"
+        ),
+        set: [setting_value: "BS"]
+      )
+
+      html = conn |> get("/#{j.path}/article/view/#{s.submission_id}") |> html_response(200)
+      assert html =~ "BS"
+    end
+
+    test "pencarian: judul, abstrak, dan nama penulis", %{conn: conn, journal: j, submission: s} do
+      [first | _] = Contributors.list(s)
+      Repo.delete_all(from a in "author_settings", where: a.author_id == ^first.author_id)
+
+      Repo.insert_all("author_settings", [
+        %{
+          author_id: first.author_id,
+          locale: "en",
+          setting_name: "givenName",
+          setting_value: "Zainuddin"
+        },
+        %{
+          author_id: first.author_id,
+          locale: "en",
+          setting_name: "familyName",
+          setting_value: "Karim"
+        }
+      ])
+
+      search = fn q ->
+        conn |> get("/#{j.path}/search", %{"query" => q}) |> html_response(200)
+      end
+
+      assert search.("naskah publik") =~ "article-#{s.submission_id}"
+      assert search.("ABS") =~ "article-#{s.submission_id}"
+      assert search.("zainud") =~ "Zainuddin Karim"
+      refute search.("tidak-ada-kata-ini") =~ "article-#{s.submission_id}"
+      assert search.("tidak-ada-kata-ini") =~ "No articles matched"
+      # % dan _ diperlakukan sebagai huruf biasa, bukan wildcard.
+      refute search.("%") =~ "article-#{s.submission_id}"
+      refute search.("   ") =~ "article-#{s.submission_id}"
     end
 
     test "galley bisa diunduh tanpa login", %{conn: conn, journal: j, submission: s, galley: g} do

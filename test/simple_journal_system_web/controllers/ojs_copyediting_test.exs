@@ -402,6 +402,16 @@ defmodule SimpleJournalSystemWeb.OjsCopyeditingTest do
       refute Repo.exists?(from f in SubmissionFile, where: f.file_stage == 11)
     end
 
+    test "production bisa dikembalikan ke copyediting", %{submission: s, manager: m} do
+      {:ok, _} = Decisions.decide(s, m, "send_to_production")
+      assert Enum.map(Decisions.available(reload(s)), & &1.id) == ["back_from_production"]
+
+      {:ok, _} = Decisions.decide(reload(s), m, "back_from_production")
+      assert reload(s).stage_id == 4
+      assert "send_to_production" in Enum.map(Decisions.available(reload(s)), & &1.id)
+      assert {:error, :invalid_decision} = Decisions.decide(reload(s), m, "back_from_production")
+    end
+
     test "file naskah lain tidak ikut dipromosikan", %{
       submission: s,
       manager: m,

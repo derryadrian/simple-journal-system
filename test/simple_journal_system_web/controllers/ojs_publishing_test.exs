@@ -7,9 +7,11 @@ defmodule SimpleJournalSystemWeb.OjsPublishingTest do
   alias SimpleJournalSystem.Journals
   alias SimpleJournalSystem.Repo
   alias SimpleJournalSystem.Submissions
+  alias SimpleJournalSystem.Submissions.Contributors
   alias SimpleJournalSystem.Submissions.Decisions
   alias SimpleJournalSystem.Submissions.Genre
   alias SimpleJournalSystem.Issues
+  alias SimpleJournalSystem.Submissions.Metadata
   alias SimpleJournalSystem.Submissions.Publishing
   alias SimpleJournalSystem.Submissions.Submission
   alias SimpleJournalSystem.Submissions.SubmissionFile
@@ -415,7 +417,7 @@ defmodule SimpleJournalSystemWeb.OjsPublishingTest do
       assert Publishing.galleys(s) == []
     end
 
-    test "label kosong dan file di luar production ditolak", %{
+    test "label kosong diisi dari tipe file, file di luar production ditolak", %{
       conn: conn,
       journal: j,
       submission: s,
@@ -423,14 +425,18 @@ defmodule SimpleJournalSystemWeb.OjsPublishingTest do
       ready: ready
     } do
       conn = conn |> log_in_user(m)
-      c = galley!(conn, j, s, ready, "  ")
-      assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "label"
 
       c =
         post(conn, base(j, s) <> "/galleys", %{"label" => "X", "submission_file_id" => "999999"})
 
       assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "production ready"
       assert Publishing.galleys(s) == []
+
+      c = galley!(conn, j, s, ready, "  ")
+      assert Phoenix.Flash.get(c.assigns.flash, :error) == nil
+      assert [%{label: label}] = Publishing.galleys(s)
+      assert label != ""
+      assert label == String.upcase(label)
     end
   end
 
@@ -535,6 +541,109 @@ defmodule SimpleJournalSystemWeb.OjsPublishingTest do
         |> html_response(200)
 
       refute html =~ "wf-publication"
+    end
+  end
+
+  describe "metadata dan kontributor oleh editor" do
+    defp title_of(s) do
+      Repo.one(
+        from ps in "publication_settings",
+          where: ps.publication_id == ^s.current_publication_id and ps.setting_name == "title",
+          select: ps.setting_value
+      )
+    end
+
+    test "editor mengubah judul dan abstrak", %{conn: conn, journal: j, submission: s, manager: m} do
+      c =
+        conn
+        |> log_in_user(m)
+        |> post(base(j, s) <> "/metadata", %{"title" => " Judul Baru ", "abstract" => "Abs baru"})
+
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "Metadata saved"
+      assert title_of(s) == "Judul Baru"
+    end
+
+    test "judul kosong ditolak dan judul lama tetap", %{
+      conn: conn,
+      journal: j,
+      submission: s,
+      manager: m
+    } do
+      c =
+        conn
+        |> log_in_user(m)
+        |> post(base(j, s) <> "/metadata", %{"title" => "  ", "abstract" => "x"})
+
+      assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "title"
+      assert title_of(s) == "Naskah Terbit"
+    end
+
+    test "penulis tidak boleh mengubah lewat jalur editor", %{
+      conn: conn,
+      journal: j,
+      submission: s,
+      author: au
+    } do
+      c = conn |> log_in_user(au) |> post(base(j, s) <> "/metadata", %{"title" => "Curang"})
+      assert response(c, 403)
+      assert title_of(s) == "Naskah Terbit"
+    end
+
+    test "tidak bisa diubah setelah terbit atau bila masih draft", %{submission: s} do
+      assert Metadata.editable?(s)
+      refute Metadata.editable?(%{s | status: 3})
+      refute Metadata.editable?(%{s | submission_progress: "2"})
+    end
+
+    test "kontributor ditambah, dijadikan kontak utama, lalu dihapus", %{
+      conn: conn,
+      journal: j,
+      submission: s,
+      manager: m
+    } do
+      conn = log_in_user(conn, m)
+      [group] = Contributors.author_groups(j.journal_id, "en")
+
+      c =
+        post(conn, base(j, s) <> "/contributors", %{
+          "contributor" => %{
+            "given_name" => "Budi",
+            "family_name" => "Santoso",
+            "email" => "budi@example.com",
+            "user_group_id" => to_string(group.id)
+          }
+        })
+
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "Contributor saved"
+      [first, budi] = Contributors.list(s)
+      assert first.primary?
+      refute budi.primary?
+
+      # Kontak utama tidak bisa dihapus selagi masih ada kontributor lain.
+      c = delete(conn, base(j, s) <> "/contributors/#{first.author_id}")
+      assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "primary"
+      assert length(Contributors.list(s)) == 2
+
+      c = put(conn, base(j, s) <> "/contributors/#{budi.author_id}/primary")
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "Primary contact"
+
+      c = delete(conn, base(j, s) <> "/contributors/#{first.author_id}")
+      assert Phoenix.Flash.get(c.assigns.flash, :info) =~ "removed"
+      assert [%{given_name: "Budi", primary?: true}] = Contributors.list(s)
+    end
+
+    test "kontributor tanpa email ditolak", %{conn: conn, journal: j, submission: s, manager: m} do
+      [group] = Contributors.author_groups(j.journal_id, "en")
+
+      c =
+        conn
+        |> log_in_user(m)
+        |> post(base(j, s) <> "/contributors", %{
+          "contributor" => %{"given_name" => "Tanpa", "user_group_id" => to_string(group.id)}
+        })
+
+      assert Phoenix.Flash.get(c.assigns.flash, :error) =~ "Email is required"
+      assert length(Contributors.list(s)) == 1
     end
   end
 end

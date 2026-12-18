@@ -37,7 +37,7 @@ defmodule SimpleJournalSystem.Submissions.Decisions do
   # REVIEW_ROUND_STATUS_PENDING_REVIEWERS
   @round_pending_reviewers 6
 
-  @types ~w(send_to_review skip_review decline revert_decline accept request_revisions resubmit decline_review revert_decline_review new_round send_to_production)
+  @types ~w(send_to_review skip_review decline revert_decline accept request_revisions resubmit decline_review revert_decline_review new_round send_to_production back_from_production)
 
   @doc "Nama keputusan yang dikenal."
   def types, do: @types
@@ -143,6 +143,17 @@ defmodule SimpleJournalSystem.Submissions.Decisions do
         label: "Send To Production",
         description: "Copyediting is done. Send this submission to the production stage.",
         files?: true
+      }
+    ]
+  end
+
+  def available(%Submission{status: 1, stage_id: 5}) do
+    [
+      %{
+        id: "back_from_production",
+        label: "Back to Copyediting",
+        description: "Return this submission from production to the copyediting stage.",
+        files?: false
       }
     ]
   end
@@ -324,6 +335,12 @@ defmodule SimpleJournalSystem.Submissions.Decisions do
 
     log(submission, editor, "editor.submission.decision.sendToProduction.log")
     move(submission, stage_id: 5)
+  end
+
+  defp apply_decision(submission, editor, "back_from_production", _file_ids) do
+    record(submission, editor, Decision.back_from_production(), 5, nil, nil)
+    log(submission, editor, "editor.submission.decision.backToCopyediting.log")
+    move(submission, stage_id: 4)
   end
 
   # Keputusan di tahap review dicatat dengan review round dan nomor round-nya.

@@ -58,6 +58,63 @@ defmodule SimpleJournalSystem.Public do
     |> Enum.map(fn {s, p} -> summary(s, p) end)
   end
 
+  @doc """
+  Mencari artikel terbit (issue sudah terbit) berdasarkan judul, abstrak, kata
+  kunci, atau nama penulis. Huruf besar/kecil tidak dibedakan. Kosong -> `[]`.
+  """
+  def search(journal_id, query) when is_binary(query) do
+    term = query |> String.trim() |> String.slice(0, 100)
+
+    if term == "" do
+      []
+    else
+      pattern = "%" <> escape_like(term) <> "%"
+
+      in_settings =
+        from ps in "publication_settings",
+          where:
+            ps.setting_name in ["title", "abstract", "keywords"] and
+              ilike(ps.setting_value, ^pattern),
+          select: ps.publication_id
+
+      in_authors =
+        from a in "authors",
+          join: st in "author_settings",
+          on: st.author_id == a.author_id,
+          where:
+            st.setting_name in ["givenName", "familyName", "preferredPublicName"] and
+              ilike(st.setting_value, ^pattern),
+          select: a.publication_id
+
+      Repo.all(
+        from p in Publication,
+          join: s in Submission,
+          on: s.submission_id == p.submission_id and s.current_publication_id == p.publication_id,
+          where:
+            s.context_id == ^journal_id and p.status == @published and s.status == @published and
+              (p.publication_id in subquery(in_settings) or
+                 p.publication_id in subquery(in_authors)),
+          order_by: [desc: p.date_published, desc: p.publication_id],
+          limit: 50,
+          select: {s, p}
+      )
+      |> Enum.flat_map(fn {s, p} ->
+        with %{} = issue <- p.issue_id && Issues.get(journal_id, p.issue_id),
+             1 <- issue.published do
+          title = Map.get(Issues.titles([issue.issue_id]), issue.issue_id)
+          [s |> summary(p) |> Map.put(:issue_label, Issues.label(issue, title))]
+        else
+          _ -> []
+        end
+      end)
+    end
+  end
+
+  def search(_journal_id, _query), do: []
+
+  # `%`, `_` dan `\` yang diketik pengguna dianggap huruf biasa.
+  defp escape_like(term), do: String.replace(term, ~r/([\\%_])/, "\\\\\\1")
+
   @doc "Artikel terbit milik jurnal ini, atau `nil`."
   def article(journal_id, submission_id) when is_integer(submission_id) do
     row =
@@ -152,8 +209,11 @@ defmodule SimpleJournalSystem.Public do
     s
     |> Contributors.list()
     |> Enum.map(fn a ->
-      a.preferred_public_name ||
-        [a.given_name, a.family_name] |> Enum.reject(&(&1 in [nil, ""])) |> Enum.join(" ")
+      # Nilai kosong dari Contributors.list/1 berupa "" (bukan nil), jadi `||` tidak cukup.
+      case String.trim(a.preferred_public_name || "") do
+        "" -> [a.given_name, a.family_name] |> Enum.reject(&(&1 in [nil, ""])) |> Enum.join(" ")
+        preferred -> preferred
+      end
     end)
     |> Enum.reject(&(&1 in [nil, ""]))
     |> Enum.join(", ")

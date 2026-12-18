@@ -137,6 +137,7 @@ defmodule SimpleJournalSystemWeb.Router do
     end
 
     post "/users/update-password", UserSessionController, :update_password
+    put "/users/notifications", UserNotificationController, :update
   end
 
   scope "/", SimpleJournalSystemWeb do
@@ -178,6 +179,7 @@ defmodule SimpleJournalSystemWeb.Router do
 
     get "/issue/current", OjsPublicController, :current
     get "/issue/archive", OjsPublicController, :archive
+    get "/search", OjsPublicController, :search
     get "/issue/view/:issue_id", OjsPublicController, :issue
     get "/article/view/:id", OjsPublicController, :article
     get "/article/download/:id/:galley_id", OjsPublicController, :download
@@ -220,6 +222,16 @@ defmodule SimpleJournalSystemWeb.Router do
          :reply_discussion
 
     post "/dashboard/editorial/:id/unpublish", OjsWorkflowController, :unpublish
+    post "/dashboard/editorial/:id/metadata", OjsWorkflowController, :update_metadata
+    post "/dashboard/editorial/:id/contributors", OjsWorkflowController, :save_contributor
+
+    delete "/dashboard/editorial/:id/contributors/:author_id",
+           OjsWorkflowController,
+           :delete_contributor
+
+    put "/dashboard/editorial/:id/contributors/:author_id/primary",
+        OjsWorkflowController,
+        :primary_contributor
 
     get "/dashboard/settings", OjsSettingsController, :show
     put "/dashboard/settings", OjsSettingsController, :update
@@ -242,6 +254,10 @@ defmodule SimpleJournalSystemWeb.Router do
     delete "/dashboard/editorial/:id/reviewers/:review_id",
            OjsWorkflowController,
            :remove_reviewer
+
+    post "/dashboard/editorial/:id/reviewers/:review_id/remind",
+         OjsWorkflowController,
+         :remind_reviewer
 
     delete "/dashboard/editorial/:id/participants/:assignment_id",
            OjsWorkflowController,

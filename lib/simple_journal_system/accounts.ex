@@ -160,6 +160,7 @@ defmodule SimpleJournalSystem.Accounts do
 
   @reader_role 1_048_576
   @reviewer_role 4096
+  @author_role 65_536
 
   @doc "Changeset form registrasi OJS (tanpa menyimpan)."
   def change_user_profile_registration(%User{} = user, attrs) do
@@ -241,7 +242,7 @@ defmodule SimpleJournalSystem.Accounts do
           on: j.journal_id == ug.context_id,
           where:
             j.enabled == 1 and ug.permit_self_registration == 1 and
-              ug.role_id in ^[@reader_role, @reviewer_role],
+              ug.role_id in ^[@reader_role, @reviewer_role, @author_role],
           order_by: [asc: j.seq, asc: j.journal_id, asc: ug.role_id, asc: ug.user_group_id],
           select: %{
             id: ug.user_group_id,
@@ -283,6 +284,7 @@ defmodule SimpleJournalSystem.Accounts do
 
   defp default_role_label(@reader_role), do: "Reader"
   defp default_role_label(@reviewer_role), do: "Reviewer"
+  defp default_role_label(@author_role), do: "Author"
 
   defp group_names([]), do: %{}
 
@@ -611,6 +613,18 @@ defmodule SimpleJournalSystem.Accounts do
     |> User.password_changeset(attrs)
     |> User.validate_current_password(password)
     |> Repo.update()
+    |> case do
+      {:ok, user} ->
+        # Semua sesi lama dicabut. Pemanggil menerbitkan satu sesi baru untuk perangkat ini.
+        Repo.delete_all(
+          from t in UserToken, where: t.user_id == ^user.user_id and t.context == "session"
+        )
+
+        {:ok, user}
+
+      error ->
+        error
+    end
   end
 
   ## User Group CRUD (D)

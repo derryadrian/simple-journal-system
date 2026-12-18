@@ -247,7 +247,7 @@ defmodule SimpleJournalSystem.Reviews.ReviewerFlow do
   end
 
   @doc "File yang boleh diunduh reviewer, atau `nil`."
-  def granted_file(%ReviewAssignment{} = a, submission_file_id)
+  def granted_file(%ReviewAssignment{declined: 0, cancelled: 0} = a, submission_file_id)
       when is_integer(submission_file_id) do
     Enum.find(files(a), &(&1.submission_file_id == submission_file_id))
   end
