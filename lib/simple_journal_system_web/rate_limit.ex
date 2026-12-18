@@ -38,25 +38,13 @@ defmodule SimpleJournalSystemWeb.RateLimit do
 
   defp key(identifier), do: "login:#{identifier}"
 
+  # Hanya alamat koneksi sebenarnya. Header seperti x-forwarded-for dibuat klien,
+  # jadi tidak dipercaya (penyerang bisa mengganti nilainya di tiap percobaan).
   defp get_client_ip(conn) do
-    case conn.req_headers do
-      [{"x-forwarded-for", ip} | _] ->
-        ip
-
-      [{"x-real-ip", ip} | _] ->
-        ip
-
-      _ ->
-        case conn.remote_ip do
-          {_, _, _, _} = ip_tuple ->
-            ip_tuple |> Tuple.to_list() |> Enum.join(".")
-
-          ip when is_binary(ip) ->
-            ip
-
-          _ ->
-            "unknown"
-        end
+    case conn.remote_ip do
+      ip when is_tuple(ip) -> ip |> :inet.ntoa() |> to_string()
+      ip when is_binary(ip) -> ip
+      _ -> "unknown"
     end
   end
 end

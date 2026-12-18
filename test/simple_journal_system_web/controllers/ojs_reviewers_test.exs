@@ -10,9 +10,13 @@ defmodule SimpleJournalSystemWeb.OjsReviewersTest do
   alias SimpleJournalSystem.Reviews.Assignments
   alias SimpleJournalSystem.Reviews.ReviewAssignment
   alias SimpleJournalSystem.Reviews.ReviewRound
+  alias SimpleJournalSystem.Reviews.ReviewerFlow
   alias SimpleJournalSystem.Submissions
   alias SimpleJournalSystem.Submissions.Decisions
+  alias SimpleJournalSystem.Submissions.EditDecision
+  alias SimpleJournalSystem.Submissions.StageAssignment
   alias SimpleJournalSystem.Submissions.Submission
+  alias SimpleJournalSystem.Submissions.SubmissionComment
   alias SimpleJournalSystem.Submissions.SubmissionFile
 
   setup do
@@ -297,6 +301,82 @@ defmodule SimpleJournalSystemWeb.OjsReviewersTest do
       values = Enum.map(Assignments.candidates(s, round), & &1.value)
       refute Integer.to_string(r.user_id) in values
       assert Integer.to_string(other.user_id) in values
+    end
+  end
+
+  describe "keamanan penugasan reviewer" do
+    test "peserta naskah (mis. author) tidak bisa ditugaskan jadi reviewer", ctx do
+      %{submission: s, manager: m, reviewer: r} = ctx
+
+      group_id =
+        Repo.one!(
+          from uug in "user_user_groups",
+            where: uug.user_id == ^r.user_id,
+            limit: 1,
+            select: uug.user_group_id
+        )
+
+      Repo.insert!(%StageAssignment{
+        submission_id: s.submission_id,
+        user_group_id: group_id,
+        user_id: r.user_id,
+        date_assigned: ~N[2026-01-01 00:00:00]
+      })
+
+      assert {:error, :invalid_reviewer} = Assignments.assign(s, m, params(r))
+    end
+
+    test "reviewer yang menolak atau dibatalkan tidak bisa mengunduh file", ctx do
+      %{submission: s, manager: m, reviewer: r, review_file: rf} = ctx
+      {:ok, a} = Assignments.assign(s, m, params(r, %{file_ids: [rf.submission_file_id]}))
+
+      assert ReviewerFlow.granted_file(a, rf.submission_file_id)
+
+      declined = a |> Ecto.Changeset.change(declined: 1) |> Repo.update!()
+      assert is_nil(ReviewerFlow.granted_file(declined, rf.submission_file_id))
+
+      cancelled = a |> Ecto.Changeset.change(cancelled: 1) |> Repo.update!()
+      assert is_nil(ReviewerFlow.granted_file(cancelled, rf.submission_file_id))
+    end
+  end
+
+  describe "komentar reviewer untuk author" do
+    test "tersembunyi sampai editor memutuskan di tahap review", ctx do
+      %{conn: conn, journal: j, submission: s, manager: m, author: au, reviewer: r} = ctx
+      {:ok, a} = Assignments.assign(s, m, params(r))
+
+      Repo.insert!(%SubmissionComment{
+        comment_type: 2,
+        role_id: 4096,
+        submission_id: s.submission_id,
+        assoc_id: a.review_id,
+        author_id: r.user_id,
+        comment_title: "Review",
+        comments: "Komentar-rahasia-untuk-penulis",
+        viewable: 1,
+        date_posted: ~N[2026-01-01 00:00:00]
+      })
+
+      page = fn ->
+        conn
+        |> log_in_user(au)
+        |> get("/#{j.path}/dashboard/mySubmissions?workflowSubmissionId=#{s.submission_id}")
+        |> html_response(200)
+      end
+
+      refute page.() =~ "Komentar-rahasia-untuk-penulis"
+
+      Repo.insert!(%EditDecision{
+        submission_id: s.submission_id,
+        review_round_id: a.review_round_id,
+        stage_id: 3,
+        round: 1,
+        editor_id: m.user_id,
+        decision: 2,
+        date_decided: ~N[2026-01-02 00:00:00]
+      })
+
+      assert page.() =~ "Komentar-rahasia-untuk-penulis"
     end
   end
 

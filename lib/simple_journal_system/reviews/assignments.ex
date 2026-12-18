@@ -113,13 +113,7 @@ defmodule SimpleJournalSystem.Reviews.Assignments do
           select: a.reviewer_id
       )
 
-    # Author dan peserta naskah ini tidak boleh mereview naskahnya sendiri.
-    involved =
-      Repo.all(
-        from sa in StageAssignment,
-          where: sa.submission_id == ^submission.submission_id,
-          select: sa.user_id
-      )
+    involved = involved_ids(submission)
 
     ids =
       Repo.all(reviewer_ids_query(submission.context_id))
@@ -306,9 +300,19 @@ defmodule SimpleJournalSystem.Reviews.Assignments do
       distinct: true
   end
 
+  # Author dan peserta naskah ini tidak boleh mereview naskahnya sendiri.
+  defp involved_ids(%Submission{} = submission) do
+    Repo.all(
+      from sa in StageAssignment,
+        where: sa.submission_id == ^submission.submission_id,
+        select: sa.user_id
+    )
+  end
+
   defp parse_reviewer(%Submission{} = submission, value) do
     with {id, ""} <- Integer.parse(to_string(value)),
-         true <- id in Repo.all(reviewer_ids_query(submission.context_id)) do
+         true <- id in Repo.all(reviewer_ids_query(submission.context_id)),
+         false <- id in involved_ids(submission) do
       {:ok, id}
     else
       _ -> {:error, :invalid_reviewer}

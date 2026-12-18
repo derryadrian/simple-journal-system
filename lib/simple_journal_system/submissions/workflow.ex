@@ -135,7 +135,20 @@ defmodule SimpleJournalSystem.Submissions.Workflow do
   end
 
   # Komentar reviewer yang boleh dibaca author, tanpa identitas reviewer.
+  # Komentar reviewer baru terlihat oleh author setelah editor mengambil keputusan
+  # di tahap review (accept, revisi, resubmit, atau decline), seperti di OJS.
   defp author_review_comments(%Submission{} = submission) do
+    if Repo.exists?(
+         from d in SimpleJournalSystem.Submissions.EditDecision,
+           where: d.submission_id == ^submission.submission_id and d.stage_id == 3
+       ) do
+      review_comments_for_author(submission)
+    else
+      []
+    end
+  end
+
+  defp review_comments_for_author(%Submission{} = submission) do
     Repo.all(
       from c in SimpleJournalSystem.Submissions.SubmissionComment,
         where:
