@@ -6,6 +6,7 @@ defmodule SimpleJournalSystemWeb.OjsNotificationsTest do
   import Swoosh.TestAssertions
 
   alias SimpleJournalSystem.Journals
+  alias SimpleJournalSystem.NotificationPrefs
   alias SimpleJournalSystem.Notifications
   alias SimpleJournalSystem.Repo
   alias SimpleJournalSystem.Submissions
@@ -57,6 +58,27 @@ defmodule SimpleJournalSystemWeb.OjsNotificationsTest do
       user_id: user.user_id,
       date_assigned: ~N[2026-01-01 00:00:00]
     })
+  end
+
+  test "editor yang mematikan email 'article submitted' tidak dikirimi", %{
+    journal: j,
+    manager: m,
+    submission: s
+  } do
+    NotificationPrefs.save(m.user_id, %{})
+    assert :ok = Notifications.submission_received(s, j)
+
+    subjects = collect_subjects([])
+    assert Enum.any?(subjects, &(&1 =~ "Submission received: Naskah Email"))
+    refute Enum.any?(subjects, &(&1 =~ "New submission"))
+  end
+
+  defp collect_subjects(acc) do
+    receive do
+      {:email, email} -> collect_subjects([email.subject | acc])
+    after
+      0 -> acc
+    end
   end
 
   test "naskah diterima: konfirmasi ke author, pemberitahuan ke editor", %{

@@ -21,6 +21,7 @@ defmodule SimpleJournalSystem.Notifications do
   alias SimpleJournalSystem.Accounts.Roles
   alias SimpleJournalSystem.Journals
   alias SimpleJournalSystem.Mailer
+  alias SimpleJournalSystem.NotificationPrefs
   alias SimpleJournalSystem.Repo
   alias SimpleJournalSystem.Reviews.ReviewAssignment
   alias SimpleJournalSystem.Submissions.AuthorDashboard
@@ -49,15 +50,20 @@ defmodule SimpleJournalSystem.Notifications do
         """
       end)
 
-      deliver(journal, editors(submission), "New submission: #{title}", fn name ->
-        """
-        Dear #{name},
+      deliver(
+        journal,
+        editors(submission, "article_submitted"),
+        "New submission: #{title}",
+        fn name ->
+          """
+          Dear #{name},
 
-        A new submission, "#{title}", has been received and needs your attention.
+          A new submission, "#{title}", has been received and needs your attention.
 
-        #{link}
-        """
-      end)
+          #{link}
+          """
+        end
+      )
     end)
   end
 
@@ -118,15 +124,20 @@ defmodule SimpleJournalSystem.Notifications do
            %Submission{} = submission <- Repo.get(Submission, a.submission_id) do
         title = title(submission)
 
-        deliver(journal, editors(submission), "Review submitted: #{title}", fn name ->
-          """
-          Dear #{name},
+        deliver(
+          journal,
+          editors(submission, "review_comment"),
+          "Review submitted: #{title}",
+          fn name ->
+            """
+            Dear #{name},
 
-          A reviewer has submitted a review for "#{title}".
+            A reviewer has submitted a review for "#{title}".
 
-          #{editor_link(journal, submission)}
-          """
-        end)
+            #{editor_link(journal, submission)}
+            """
+          end
+        )
       end
     end)
   end
@@ -163,15 +174,22 @@ defmodule SimpleJournalSystem.Notifications do
       title = title(submission)
       verb = if kind == :new, do: "New discussion", else: "New reply in discussion"
 
-      deliver(journal, users(ids), "#{verb}: #{title}", fn name ->
-        """
-        Dear #{name},
+      event = if kind == :new, do: "discussion_added", else: "discussion_activity"
 
-        There is a #{String.downcase(verb)} on the submission "#{title}".
+      deliver(
+        journal,
+        NotificationPrefs.subscribed(users(ids), event),
+        "#{verb}: #{title}",
+        fn name ->
+          """
+          Dear #{name},
 
-        #{discussion_link(journal, submission, ids)}
-        """
-      end)
+          There is a #{String.downcase(verb)} on the submission "#{title}".
+
+          #{discussion_link(journal, submission, ids)}
+          """
+        end
+      )
     end)
   end
 
@@ -222,6 +240,9 @@ defmodule SimpleJournalSystem.Notifications do
   defp authors(submission), do: role_users(submission, [Roles.author()])
 
   defp editors(submission), do: role_users(submission, [Roles.manager(), Roles.sub_editor()])
+
+  # Editor yang belum mematikan email untuk peristiwa ini.
+  defp editors(submission, event), do: NotificationPrefs.subscribed(editors(submission), event)
 
   defp role_users(%Submission{} = submission, roles) do
     ids =

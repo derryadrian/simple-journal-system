@@ -137,6 +137,7 @@ defmodule SimpleJournalSystemWeb.Router do
     end
 
     post "/users/update-password", UserSessionController, :update_password
+    put "/users/notifications", UserNotificationController, :update
   end
 
   scope "/", SimpleJournalSystemWeb do
