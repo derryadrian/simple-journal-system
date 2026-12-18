@@ -7,14 +7,14 @@ defmodule SimpleJournalSystemWeb.JournalController do
   def switch(conn, %{"journal_id" => journal_id}) do
     user = conn.assigns.current_scope.user
 
-    case Journals.switch_journal(user.user_id, String.to_integer(journal_id)) do
-      {:ok, journal} ->
-        conn
-        |> JournalResolver.put_current_journal(journal)
-        |> put_flash(:info, "Switched to #{journal.path}")
-        |> redirect(to: ~p"/")
-
-      {:error, :no_access} ->
+    with {id, ""} <- Integer.parse(journal_id),
+         {:ok, journal} <- Journals.switch_journal(user.user_id, id) do
+      conn
+      |> JournalResolver.put_current_journal(journal)
+      |> put_flash(:info, "Switched to #{journal.path}")
+      |> redirect(to: ~p"/")
+    else
+      _ ->
         conn
         |> put_flash(:error, "You don't have access to this journal")
         |> redirect(to: ~p"/")
