@@ -578,4 +578,48 @@ defmodule SimpleJournalSystemWeb.OjsReviewerFlowTest do
     assert ReviewerFlow.step_of(%{reload(a) | declined: 1}) == :declined
     assert ReviewerFlow.step_of(%{reload(a) | date_completed: ~N[2030-01-01 00:00:00]}) == 4
   end
+
+  describe "ringkasan review untuk dashboard editor" do
+    alias SimpleJournalSystem.Submissions.EditorDashboard
+
+    defp rows_for(manager, journal) do
+      roles = EditorDashboard.roles(manager.user_id, journal.journal_id)
+      EditorDashboard.list(manager.user_id, journal.journal_id, roles, "active")
+    end
+
+    test "kosong sebelum reviewer mengirim, terisi sesudahnya", %{
+      journal: j,
+      manager: m,
+      reviewer: r,
+      assignment: a,
+      submission: s
+    } do
+      assert [%{completed_reviews: []}] = rows_for(m, j)
+
+      {:ok, _} = ReviewerFlow.accept(reload(a), r)
+      {:ok, _} = ReviewerFlow.continue_guidelines(reload(a))
+
+      {:ok, _} =
+        ReviewerFlow.submit(reload(a), r, %{
+          recommendation: "2",
+          comments: "untuk penulis",
+          comments_private: "untuk editor"
+        })
+
+      assert [%{submission_id: sid, completed_reviews: [done]}] = rows_for(m, j)
+      assert sid == s.submission_id
+      assert done.assignment_id == a.review_id
+      assert done.recommendation == "Revisions Required"
+      assert done.comments_author == "untuk penulis"
+      assert done.comments_editor == "untuk editor"
+      assert done.reviewer_files == []
+      assert %Date{} = done.completed_on
+      assert done.completed_at =~ ~r/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/
+    end
+
+    test "review yang ditolak tidak muncul", %{journal: j, manager: m, reviewer: r, assignment: a} do
+      {:ok, _} = ReviewerFlow.decline(reload(a), r)
+      assert [%{completed_reviews: []}] = rows_for(m, j)
+    end
+  end
 end
