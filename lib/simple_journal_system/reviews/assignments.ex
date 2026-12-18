@@ -82,6 +82,8 @@ defmodule SimpleJournalSystem.Reviews.Assignments do
         date_response_due: a.date_response_due,
         date_due: a.date_due,
         status: assignment_status(a),
+        can_remind?: remindable?(a),
+        date_reminded: a.date_reminded,
         recommendation: a.recommendation,
         recommendation_name: a.recommendation && ReviewRecommendation.name(a.recommendation),
         comments: Map.get(comments, {a.review_id, 1}),
@@ -212,6 +214,42 @@ defmodule SimpleJournalSystem.Reviews.Assignments do
   end
 
   def unassign(_submission, _review_id), do: {:error, :not_found}
+
+  @doc """
+  Mencatat pengingat ke reviewer (`date_reminded`). Hanya untuk penugasan yang
+  masih berjalan. `{:ok, assignment}`, `{:error, :not_found}` atau
+  `{:error, :not_pending}` (sudah selesai, ditolak, atau dibatalkan).
+  """
+  def remind(%Submission{} = submission, review_id) when is_integer(review_id) do
+    assignment =
+      Repo.one(
+        from a in ReviewAssignment,
+          where: a.review_id == ^review_id and a.submission_id == ^submission.submission_id
+      )
+
+    cond do
+      is_nil(assignment) ->
+        {:error, :not_found}
+
+      not remindable?(assignment) ->
+        {:error, :not_pending}
+
+      true ->
+        {:ok,
+         assignment
+         |> Ecto.Changeset.change(
+           date_reminded: now(),
+           reminder_was_automatic: 0,
+           last_modified: now()
+         )
+         |> Repo.update!()}
+    end
+  end
+
+  def remind(_submission, _review_id), do: {:error, :not_found}
+
+  defp remindable?(%ReviewAssignment{} = a),
+    do: a.cancelled != 1 and a.declined != 1 and is_nil(a.date_completed)
 
   # Status yang ditetapkan oleh keputusan editor atau revisi author: tidak boleh
   # ditimpa hasil hitung penugasan reviewer.

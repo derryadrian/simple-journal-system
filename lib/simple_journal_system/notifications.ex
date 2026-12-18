@@ -83,6 +83,34 @@ defmodule SimpleJournalSystem.Notifications do
     end)
   end
 
+  @doc "Pengingat ke reviewer: belum menjawab undangan, atau belum menyelesaikan review."
+  def review_reminder(%{review_id: review_id}, journal) do
+    safely(fn ->
+      with %ReviewAssignment{} = a <- Repo.get(ReviewAssignment, review_id),
+           %Submission{} = submission <- Repo.get(Submission, a.submission_id) do
+        title = title(submission)
+
+        request =
+          if a.date_confirmed do
+            "Please complete your review by #{date(a.date_due)}."
+          else
+            "Please accept or decline the request by #{date(a.date_response_due)}."
+          end
+
+        deliver(journal, users([a.reviewer_id]), "Reminder: review of #{title}", fn name ->
+          """
+          Dear #{name},
+
+          This is a reminder about your review of "#{title}" for #{Journals.get_journal_name(journal)}.
+          #{request}
+
+          #{base(journal)}/dashboard/reviewAssignments
+          """
+        end)
+      end
+    end)
+  end
+
   @doc "Reviewer mengirim review: pemberitahuan ke editor."
   def review_submitted(%{review_id: review_id}, journal) do
     safely(fn ->

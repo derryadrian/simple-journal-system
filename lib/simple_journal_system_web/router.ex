@@ -254,6 +254,10 @@ defmodule SimpleJournalSystemWeb.Router do
            OjsWorkflowController,
            :remove_reviewer
 
+    post "/dashboard/editorial/:id/reviewers/:review_id/remind",
+         OjsWorkflowController,
+         :remind_reviewer
+
     delete "/dashboard/editorial/:id/participants/:assignment_id",
            OjsWorkflowController,
            :unassign

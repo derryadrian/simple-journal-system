@@ -3,6 +3,7 @@ defmodule SimpleJournalSystemWeb.OjsReviewersTest do
 
   import Ecto.Query
   import SimpleJournalSystem.AccountsFixtures
+  import Swoosh.TestAssertions
 
   alias SimpleJournalSystem.Journals
   alias SimpleJournalSystem.Repo
@@ -355,6 +356,45 @@ defmodule SimpleJournalSystemWeb.OjsReviewersTest do
 
       assert redirected_to(conn)
       refute Repo.get(ReviewAssignment, a.review_id)
+    end
+
+    test "manager mengirim pengingat ke reviewer", ctx do
+      %{conn: conn, journal: j, submission: s, manager: m, reviewer: r} = ctx
+      {:ok, a} = Assignments.assign(s, m, params(r))
+      assert is_nil(Repo.get!(ReviewAssignment, a.review_id).date_reminded)
+
+      conn = conn |> log_in_user(m) |> post("#{reviewers_path(j, s)}/#{a.review_id}/remind")
+
+      assert redirected_to(conn) =~ "workflowSubmissionId=#{s.submission_id}"
+      assert Phoenix.Flash.get(conn.assigns.flash, :info) =~ "Reminder sent"
+      assert Repo.get!(ReviewAssignment, a.review_id).date_reminded
+
+      assert_email_sent(fn email ->
+        email.subject =~ "Reminder: review of Naskah Reviewer" and
+          Enum.any?(email.to, fn {_, addr} -> addr == r.email end)
+      end)
+    end
+
+    test "pengingat ditolak bila review sudah ditolak reviewer", ctx do
+      %{conn: conn, journal: j, submission: s, manager: m, reviewer: r} = ctx
+      {:ok, a} = Assignments.assign(s, m, params(r))
+      a |> Ecto.Changeset.change(declined: 1) |> Repo.update!()
+
+      conn = conn |> log_in_user(m) |> post("#{reviewers_path(j, s)}/#{a.review_id}/remind")
+
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "already finished"
+      assert is_nil(Repo.get!(ReviewAssignment, a.review_id).date_reminded)
+      assert {:error, :not_found} = Assignments.remind(s, 0)
+    end
+
+    test "author tidak boleh mengirim pengingat (403)", ctx do
+      %{conn: conn, journal: j, submission: s, manager: m, author: au, reviewer: r} = ctx
+      {:ok, a} = Assignments.assign(s, m, params(r))
+
+      conn = conn |> log_in_user(au) |> post("#{reviewers_path(j, s)}/#{a.review_id}/remind")
+
+      assert response(conn, 403)
+      assert is_nil(Repo.get!(ReviewAssignment, a.review_id).date_reminded)
     end
 
     test "author tidak boleh menugaskan atau mencabut (403)", ctx do

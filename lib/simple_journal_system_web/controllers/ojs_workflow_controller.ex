@@ -457,6 +457,24 @@ defmodule SimpleJournalSystemWeb.OjsWorkflowController do
     end)
   end
 
+  def remind_reviewer(conn, %{"id" => id, "review_id" => review_id}) do
+    with_decider(conn, id, fn submission, _user, back ->
+      with {rid, ""} <- Integer.parse(review_id),
+           {:ok, assignment} <- ReviewerAssignments.remind(submission, rid) do
+        Notifications.review_reminder(assignment, conn.assigns.ojs_journal)
+        conn |> put_flash(:info, "Reminder sent.") |> redirect(to: back)
+      else
+        {:error, :not_pending} ->
+          conn
+          |> put_flash(:error, "That review is already finished, declined, or cancelled.")
+          |> redirect(to: back)
+
+        _ ->
+          conn |> put_flash(:error, "Could not send a reminder.") |> redirect(to: back)
+      end
+    end)
+  end
+
   defp with_decider(conn, id, fun) do
     user = conn.assigns.current_scope.user
     journal = conn.assigns.ojs_journal
