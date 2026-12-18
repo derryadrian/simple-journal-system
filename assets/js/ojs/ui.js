@@ -163,11 +163,60 @@ function handleDrop(event) {
   }
 }
 
+// Panel detail review (drawer): dibuka lewat data-rvd-open, ditutup lewat data-rvd-close.
+function openReviewDrawer(id) {
+  const overlay = document.getElementById(id)
+  if (!overlay) return
+
+  document.body.style.overflow = "hidden"
+  overlay.classList.add("rvd-open")
+  overlay.setAttribute("aria-hidden", "false")
+}
+
+function closeReviewDrawer(overlay) {
+  overlay.classList.remove("rvd-open")
+  overlay.setAttribute("aria-hidden", "true")
+
+  if (!document.querySelector(".rvd-overlay.rvd-open")) {
+    document.body.style.overflow = ""
+  }
+}
+
+function handleReviewDrawerClick(event) {
+  const opener = event.target.closest("[data-rvd-open]")
+
+  if (opener) {
+    event.preventDefault()
+    openReviewDrawer(opener.getAttribute("data-rvd-open"))
+    return true
+  }
+
+  const closer = event.target.closest("[data-rvd-close]")
+  const backdrop = event.target.classList && event.target.classList.contains("rvd-overlay")
+  const overlay = closer ? closer.closest(".rvd-overlay") : backdrop ? event.target : null
+
+  if (overlay) {
+    event.preventDefault()
+    closeReviewDrawer(overlay)
+    return true
+  }
+
+  return false
+}
+
+function handleEscape(event) {
+  if (event.key !== "Escape") return
+  document.querySelectorAll(".rvd-overlay.rvd-open").forEach(closeReviewDrawer)
+}
+
+
 export function initOjsUi() {
-  document.addEventListener("click", (event) => {
+    document.addEventListener("click", (event) => {
+    if (handleReviewDrawerClick(event)) return
     if (handleToolbarClick(event)) return
     handleFilePick(event)
   })
+  document.addEventListener("keydown", handleEscape)
   document.addEventListener("submit", syncRichText, true)
   document.addEventListener("dragover", handleDrop)
   document.addEventListener("drop", handleDrop)

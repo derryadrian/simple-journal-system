@@ -237,18 +237,15 @@
                   <td>
                     {r.status}
                     <div :if={r.recommendation_name} class="wf-hint">{r.recommendation_name}</div>
-                    <details
-                      :if={r.comments || r.private_comments}
+                    <button
+                      :if={r.recommendation_name || r.comments || r.private_comments}
+                      type="button"
+                      class="wf-btn-link"
                       id={"review-comments-#{r.review_id}"}
+                      data-rvd-open={"review-details-overlay-#{r.review_id}"}
                     >
-                      <summary class="wf-hint">Comments</summary>
-                      <p :if={r.comments}>
-                        <strong>For author and editor:</strong> {plain_text(r.comments)}
-                      </p>
-                      <p :if={r.private_comments}>
-                        <strong>For editor only:</strong> {plain_text(r.private_comments)}
-                      </p>
-                    </details>
+                      Read Review
+                    </button>
                   </td>
                   <td>
                     <form
@@ -763,3 +760,67 @@
     </div>
   </div>
 </div>
+
+<%= if @mode == :editor and @data.review_round do %>
+  <%= for r <- @data.reviewers, r.recommendation_name || r.comments || r.private_comments do %>
+    <div
+      id={"review-details-overlay-#{r.review_id}"}
+      class="rvd-overlay"
+      role="dialog"
+      aria-hidden="true"
+    >
+      <div class="rvd-panel">
+        <div class="rvd-header">
+          <button type="button" class="rvd-back" data-rvd-close aria-label="Back">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <polyline points="15 18 9 12 15 6"></polyline>
+            </svg>
+          </button>
+          <h2 class="rvd-title">Review Details: {@data.row.title || "Untitled Submission"}</h2>
+          <span class="rvd-title-spacer"></span>
+        </div>
+
+        <div class="rvd-body">
+          <div class="rvd-reviewer">{r.name}</div>
+
+          <div class="rvd-info-box"><strong>Method:</strong> {r.method_name}</div>
+
+          <h3 class="rvd-section-title">Reviewer Comments</h3>
+
+          <div class="rvd-comment">
+            <div class="rvd-comment-label">For author and editor</div>
+            <div class="rvd-comment-body">
+              {if r.comments, do: plain_text(r.comments), else: "—"}
+            </div>
+          </div>
+
+          <div class="rvd-comment">
+            <div class="rvd-comment-label">For editor</div>
+            <div class="rvd-comment-body">
+              {if r.private_comments, do: plain_text(r.private_comments), else: "—"}
+            </div>
+          </div>
+
+          <h3 class="rvd-section-title">Reviewer Files</h3>
+          <div class="rvd-files-empty">No reviewer files uploaded yet.</div>
+
+          <h3 class="rvd-section-title">Recommendation</h3>
+          <div class="rvd-comment">
+            <div class="rvd-comment-body">{r.recommendation_name || "—"}</div>
+          </div>
+        </div>
+
+        <div class="rvd-footer">
+          <button type="button" class="rvd-btn-cancel" data-rvd-close>Close</button>
+        </div>
+      </div>
+    </div>
+  <% end %>
+<% end %>
