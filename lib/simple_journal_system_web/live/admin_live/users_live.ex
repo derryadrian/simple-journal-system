@@ -44,19 +44,21 @@ defmodule SimpleJournalSystemWeb.AdminLive.UsersLive do
 
   @impl true
   def handle_event("toggle_user", %{"user_id" => user_id, "action" => action}, socket) do
-    user_id = String.to_integer(user_id)
     changed_by_id = socket.assigns.current_scope.user.user_id
 
-    case action do
-      "approve" ->
-        Accounts.approve_user(user_id, changed_by_id)
+    with id when is_integer(id) <- parse_integer(user_id),
+         true <- action in ["approve", "reject"] do
+      if action == "approve" do
+        Accounts.approve_user(id, changed_by_id)
+      else
+        Accounts.reject_user(id, "Rejected by admin", changed_by_id)
+      end
 
-      "reject" ->
-        Accounts.reject_user(user_id, "Rejected by admin", changed_by_id)
+      socket = apply_filters(socket, socket.assigns.filters)
+      {:noreply, put_flash(socket, :info, "User #{action}d successfully")}
+    else
+      _ -> {:noreply, put_flash(socket, :error, "Invalid request.")}
     end
-
-    socket = apply_filters(socket, socket.assigns.filters)
-    {:noreply, put_flash(socket, :info, "User #{action}d successfully")}
   end
 
   @impl true

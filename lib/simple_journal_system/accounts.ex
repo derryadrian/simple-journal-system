@@ -969,7 +969,7 @@ defmodule SimpleJournalSystem.Accounts do
     Repo.transaction(fn ->
       group = Repo.get!(UserGroup, user_group_id)
 
-      deleted =
+      {deleted, _} =
         Repo.delete_all(
           from uug in UserUserGroup,
             where: uug.user_id == ^user_id and uug.user_group_id == ^user_group_id
@@ -1077,20 +1077,31 @@ defmodule SimpleJournalSystem.Accounts do
 
     query =
       if filters[:role_id] || filters[:journal_id] do
-        from u in query,
-          join: uug in assoc(u, :user_user_groups),
-          join: ug in assoc(uug, :user_group),
-          where:
-            (is_nil(^filters[:role_id]) or ug.role_id == ^filters[:role_id]) and
-              (is_nil(^filters[:journal_id]) or
-                 ug.context_id == ^filters[:journal_id])
+        # Subquery supaya user dengan beberapa grup yang cocok hanya muncul sekali.
+        matching =
+          from uug in UserUserGroup,
+            join: ug in UserGroup,
+            on: ug.user_group_id == uug.user_group_id,
+            select: uug.user_id
+
+        matching =
+          if filters[:role_id],
+            do: from([_uug, ug] in matching, where: ug.role_id == ^filters[:role_id]),
+            else: matching
+
+        matching =
+          if filters[:journal_id],
+            do: from([_uug, ug] in matching, where: ug.context_id == ^filters[:journal_id]),
+            else: matching
+
+        from u in query, where: u.user_id in subquery(matching)
       else
         query
       end
 
     query =
       if filters[:disabled] != nil do
-        from u in query, where: u.disabled == ^filters[:disabled]
+        from u in query, where: u.disabled == ^disabled_value(filters[:disabled])
       else
         query
       end
@@ -1108,6 +1119,10 @@ defmodule SimpleJournalSystem.Accounts do
       total_pages: div(total + per_page - 1, per_page)
     }
   end
+
+  # Kolom `disabled` berupa angka 0/1; filter boleh true/false atau "true"/"1".
+  defp disabled_value(value) when value in [true, 1, "true", "1"], do: 1
+  defp disabled_value(_value), do: 0
 
   @doc """
   Gets a user with all their roles across journals.
@@ -1223,7 +1238,22 @@ defmodule SimpleJournalSystem.Accounts do
       end)
 
     [headers | rows]
-    |> Enum.map(&Enum.join(&1, ","))
+    |> Enum.map(fn row -> Enum.map_join(row, ",", &csv_field/1) end)
     |> Enum.join("\n")
+  end
+
+  # Nilai CSV: kutip bila ada koma, kutip, atau baris baru; nilai yang diawali
+  # = + - @ diberi tanda ' di depan supaya tidak dijalankan sebagai rumus di Excel.
+  defp csv_field(value) do
+    text = to_string(value || "")
+
+    text =
+      if String.starts_with?(text, ["=", "+", "-", "@", "\t", "\r"]), do: "'" <> text, else: text
+
+    if String.contains?(text, [",", "\"", "\n", "\r"]) do
+      "\"" <> String.replace(text, "\"", "\"\"") <> "\""
+    else
+      text
+    end
   end
 end

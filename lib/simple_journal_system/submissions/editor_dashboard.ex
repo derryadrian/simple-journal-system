@@ -102,8 +102,9 @@ defmodule SimpleJournalSystem.Submissions.EditorDashboard do
   @doc """
   Daftar naskah untuk satu view, yang terbaru lebih dulu. Tiap baris punya
   `:submission_id`, `:title`, `:authors`, `:stage_id`, `:stage_name`, `:status`,
-  `:needs_editor?`, `:days`, dan `:reviews` (`%{assigned:, submitted:, overdue:}` untuk
-  putaran review terakhir; semuanya 0 bila belum ada reviewer).
+  `:needs_editor?`, `:days`, `:reviews` (`%{assigned:, submitted:, overdue:}` untuk
+  putaran review terakhir; semuanya 0 bila belum ada reviewer), dan `:completed_reviews`
+  (daftar review yang sudah dikirim, untuk popover Review Completed).
   """
   def list(user_id, context_id, roles, view_id) do
     entries =
@@ -111,11 +112,14 @@ defmodule SimpleJournalSystem.Submissions.EditorDashboard do
       |> load_entries(context_id, roles)
       |> Enum.filter(&in_view?(&1, view_id))
 
+    completed = completed_reviews(entries)
+
     entries
     |> Enum.map(& &1.submission)
     |> AuthorDashboard.build_rows()
     |> Enum.zip_with(entries, fn row, entry ->
       row
+      |> Map.put(:completed_reviews, Map.get(completed, entry.submission.submission_id, []))
       |> Map.put(:needs_editor?, not entry.has_editor?)
       |> Map.put(:reviews, entry.reviews)
       |> Map.put(:days, days_since(entry.submission.date_submitted))
@@ -202,6 +206,67 @@ defmodule SimpleJournalSystem.Submissions.EditorDashboard do
         reviews: Map.get(review_stats, submission.submission_id, @no_reviews)
       }
     end)
+  end
+
+  # Review yang sudah dikirim reviewer pada putaran terakhir, per naskah, untuk
+  # popover "Review Completed". Hanya untuk naskah yang masih di tahap review
+  # (di OJS ikonnya hilang setelah naskah lanjut ke copyediting).
+  # `reviewer_files` selalu kosong: reviewer belum bisa mengunggah lampiran.
+  defp completed_reviews(entries) do
+    ids =
+      for %{submission: s} <- entries,
+          s.stage_id == 3 and s.status == SubmissionStatus.queued(),
+          do: s.submission_id
+
+    rows =
+      if ids == [] do
+        []
+      else
+        Repo.all(
+          from r in ReviewAssignment,
+            where:
+              r.submission_id in ^ids and r.cancelled == 0 and r.declined == 0 and
+                not is_nil(r.date_completed),
+            order_by: [asc: r.date_completed, asc: r.review_id]
+        )
+      end
+
+    names =
+      SimpleJournalSystem.Submissions.Workflow.display_names(Enum.map(rows, & &1.reviewer_id))
+
+    comments = review_comments(Enum.map(rows, & &1.review_id))
+
+    latest =
+      rows
+      |> Enum.group_by(& &1.submission_id, &(&1.round || 1))
+      |> Map.new(fn {k, v} -> {k, Enum.max(v)} end)
+
+    rows
+    |> Enum.filter(&((&1.round || 1) == latest[&1.submission_id]))
+    |> Enum.group_by(& &1.submission_id, fn a ->
+      %{
+        assignment_id: a.review_id,
+        reviewer: Map.get(names, a.reviewer_id, "User #{a.reviewer_id}"),
+        completed_on: NaiveDateTime.to_date(a.date_completed),
+        completed_at: Calendar.strftime(a.date_completed, "%Y-%m-%d %H:%M"),
+        recommendation:
+          a.recommendation && SimpleJournalSystem.Ojs.ReviewRecommendation.name(a.recommendation),
+        comments_author: Map.get(comments, {a.review_id, 1}),
+        comments_editor: Map.get(comments, {a.review_id, 0}),
+        reviewer_files: []
+      }
+    end)
+  end
+
+  defp review_comments([]), do: %{}
+
+  defp review_comments(review_ids) do
+    from(c in SimpleJournalSystem.Submissions.SubmissionComment,
+      where: c.assoc_id in ^review_ids and c.comment_type == 2,
+      select: {c.assoc_id, c.viewable, c.comments}
+    )
+    |> Repo.all()
+    |> Map.new(fn {id, viewable, text} -> {{id, viewable}, text} end)
   end
 
   # Ringkasan review per naskah untuk putaran terakhir. Penugasan yang dibatalkan

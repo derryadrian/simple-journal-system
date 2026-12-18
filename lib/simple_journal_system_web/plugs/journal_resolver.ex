@@ -71,12 +71,9 @@ defmodule SimpleJournalSystemWeb.Plugs.JournalResolver do
   defp get_journal_from_session(conn) do
     journal_id = get_session(conn, :current_journal_id)
 
-    if journal_id do
-      Journals.get_journal!(journal_id)
-    else
-      # Fallback: first enabled journal
+    # Jurnal di sesi bisa sudah dihapus; kalau begitu pakai jurnal pertama yang aktif.
+    (journal_id && Journals.get_journal(journal_id)) ||
       Journals.list_enabled_journals() |> List.first()
-    end
   end
 
   @doc """
